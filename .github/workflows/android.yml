@@ -18,7 +18,19 @@ jobs:
           distribution: temurin
           java-version: '17'
           cache: gradle
+      - name: Preparar firma
+        env:
+          KEYSTORE_B64: ${{ secrets.SONORA_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/sonora.p12"
+            echo "SONORA_KEYSTORE_PATH=$RUNNER_TEMP/sonora.p12" >> "$GITHUB_ENV"
+          else
+            echo "::warning::Sin firma fija; se usa la firma de depuración temporal."
+          fi
       - name: Pruebas y APK
+        env:
+          SONORA_KEYSTORE_PASSWORD: ${{ secrets.SONORA_KEYSTORE_PASSWORD }}
         run: ./gradlew testDebugUnitTest assembleDebug --stacktrace
       - name: Publicar APK en Releases
         env:

@@ -3,6 +3,9 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
+// La firma fija llega por variables de entorno; la llave nunca está en el repositorio.
+val keystorePath: String? = System.getenv("SONORA_KEYSTORE_PATH")
+
 android {
     namespace = "app.sonora.player"
     compileSdk {
@@ -15,10 +18,26 @@ android {
         applicationId = "app.sonora.player"
         minSdk = 27
         targetSdk = 36
-        versionCode = 1
+        versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toInt() ?: 1
         versionName = "0.1.0"
     }
+    signingConfigs {
+        if (keystorePath != null) {
+            create("sonora") {
+                storeFile = file(keystorePath)
+                storeType = "PKCS12"
+                storePassword = System.getenv("SONORA_KEYSTORE_PASSWORD")
+                keyAlias = "sonora"
+                keyPassword = System.getenv("SONORA_KEYSTORE_PASSWORD")
+            }
+        }
+    }
     buildTypes {
+        debug {
+            if (keystorePath != null) {
+                signingConfig = signingConfigs.getByName("sonora")
+            }
+        }
         release {
             isMinifyEnabled = false
         }
