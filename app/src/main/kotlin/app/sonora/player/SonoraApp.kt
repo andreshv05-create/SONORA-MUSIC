@@ -5,6 +5,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.sonora.media.scanner.Artist
+import app.sonora.media.scanner.AudioFiles
+import app.sonora.core.database.TrackEntity
+import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -24,8 +27,13 @@ import androidx.navigation.compose.rememberNavController
 import androidx.compose.foundation.layout.padding
 import app.sonora.core.designsystem.SonoraColors
 
+private const val PLAYER_ROUTE = "player"
+
 @Composable
-fun SonoraApp(viewModel: LibraryViewModel = viewModel()) {
+fun SonoraApp(viewModel: LibraryViewModel = viewModel(), playerViewModel: PlayerViewModel = viewModel()) {
+    val player = playerViewModel.player
+    val playback by player.state.collectAsStateWithLifecycle()
+    val play = { tracks: List<TrackEntity>, index: Int -> player.play(tracks, index) }
     val library by viewModel.state.collectAsStateWithLifecycle()
     val scan by viewModel.scanState.collectAsStateWithLifecycle()
     val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
@@ -38,6 +46,8 @@ fun SonoraApp(viewModel: LibraryViewModel = viewModel()) {
 
     Scaffold(
         bottomBar = {
+            if (currentRoute != PLAYER_ROUTE) Column {
+            MiniPlayer(player, playback) { navController.navigate(PLAYER_ROUTE) { launchSingleTop = true } }
             NavigationBar(containerColor = SonoraColors.Background) {
                 Destination.entries.forEach { destination ->
                     NavigationBarItem(
@@ -63,6 +73,7 @@ fun SonoraApp(viewModel: LibraryViewModel = viewModel()) {
                     )
                 }
             }
+            }
         },
     ) { innerPadding ->
         NavHost(
@@ -74,15 +85,25 @@ fun SonoraApp(viewModel: LibraryViewModel = viewModel()) {
             // Un artista se identifica por el id de su primer álbum.
             val openArtist = { artist: Artist -> navController.navigate("artist/${artist.albums.first().id}") }
             composable(Destination.HOME.route) { HomeScreen(library, scan, addFolder, openAlbum) }
-            composable(Destination.LIBRARY.route) { LibraryScreen(library, scan, openAlbum, openArtist) }
-            composable(Destination.SEARCH.route) { SearchScreen(library, openAlbum, openArtist) }
+            composable(Destination.LIBRARY.route) { LibraryScreen(library, scan, openAlbum, openArtist, play) }
+            composable(Destination.SEARCH.route) { SearchScreen(library, openAlbum, openArtist, play) }
             composable(Destination.SETTINGS.route) {
                 SettingsScreen(library, scan, addFolder, viewModel::removeFolder, viewModel::rescan)
             }
             composable("album/{id}") { entry ->
                 val id = entry.arguments?.getString("id")
                 val album = library.index.albums.firstOrNull { it.id == id }
-                if (album != null) AlbumScreen(album) { navController.popBackStack() }
+                if (album != null) {
+                    AlbumScreen(album, onBack = { navController.popBackStack() }) { index, shuffle ->
+                        player.play(album.tracks, index, shuffle)
+                    }
+                }
+            }
+            composable(PLAYER_ROUTE) {
+                val id = playback.current?.id
+                val format = library.index.songs.firstOrNull { it.id == id }
+                    ?.let { AudioFiles.extension(it.fileName).uppercase() }
+                PlayerScreen(player, playback, format) { navController.popBackStack() }
             }
             composable("artist/{id}") { entry ->
                 val id = entry.arguments?.getString("id")

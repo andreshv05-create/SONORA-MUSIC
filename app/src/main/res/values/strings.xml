@@ -31,4 +31,16 @@
     <string name="back">Atrás</string>
     <string name="search_in_services">Buscar en otros servicios (se abre fuera de SONORA)</string>
     <string name="cannot_open">No hay una aplicación para abrir el enlace.</string>
+    <string name="play">Reproducir</string>
+    <string name="pause">Pausar</string>
+    <string name="next">Siguiente</string>
+    <string name="previous">Anterior</string>
+    <string name="shuffle">Aleatorio</string>
+    <string name="queue">Cola</string>
+    <string name="repeat_off">Repetición desactivada</string>
+    <string name="repeat_all">Repetir todo</string>
+    <string name="repeat_one">Repetir una</string>
+    <string name="nothing_playing">No hay nada sonando.</string>
+    <string name="unsupported_format">Este dispositivo no admite el formato de audio.</string>
+    <string name="cannot_play">No se pudo reproducir. Revisa que el archivo siga disponible.</string>
 </resources>

@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import app.sonora.core.database.TrackEntity
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.material3.AssistChip
@@ -33,7 +35,12 @@ import app.sonora.core.designsystem.SonoraSpacing
 import app.sonora.media.scanner.Artist
 
 @Composable
-fun SearchScreen(state: LibraryUiState, onAlbum: (String) -> Unit, onArtist: (Artist) -> Unit) {
+fun SearchScreen(
+    state: LibraryUiState,
+    onAlbum: (String) -> Unit,
+    onArtist: (Artist) -> Unit,
+    onPlay: (List<TrackEntity>, Int) -> Unit,
+) {
     var query by rememberSaveable { mutableStateOf("") }
     val results = remember(query, state.index) { state.index.search(query) }
     Column(Modifier.fillMaxSize()) {
@@ -75,7 +82,9 @@ fun SearchScreen(state: LibraryUiState, onAlbum: (String) -> Unit, onArtist: (Ar
             }
             if (results.songs.isNotEmpty()) {
                 item { SectionLabel(stringResource(R.string.tab_songs)) }
-                items(results.songs, key = { "song-" + it.id }) { TrackRow(it, showArt = true) }
+                itemsIndexed(results.songs, key = { _, track -> "song-" + track.id }) { position, track ->
+                    TrackRow(track, showArt = true, onClick = { onPlay(results.songs, position) })
+                }
             }
         }
     }

@@ -31,4 +31,16 @@
     <string name="back">Back</string>
     <string name="search_in_services">Search other services (opens outside SONORA)</string>
     <string name="cannot_open">No app can open this link.</string>
+    <string name="play">Play</string>
+    <string name="pause">Pause</string>
+    <string name="next">Next</string>
+    <string name="previous">Previous</string>
+    <string name="shuffle">Shuffle</string>
+    <string name="queue">Queue</string>
+    <string name="repeat_off">Repeat off</string>
+    <string name="repeat_all">Repeat all</string>
+    <string name="repeat_one">Repeat one</string>
+    <string name="nothing_playing">Nothing is playing.</string>
+    <string name="unsupported_format">This device does not support the audio format.</string>
+    <string name="cannot_play">Could not play. Check that the file is still available.</string>
 </resources>

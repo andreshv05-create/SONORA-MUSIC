@@ -14,6 +14,8 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import app.sonora.core.database.TrackEntity
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -36,7 +38,7 @@ private enum class Tab(@StringRes val label: Int) {
 }
 
 @Composable
-fun LibraryScreen(state: LibraryUiState, scan: ScanState, onAlbum: (String) -> Unit, onArtist: (Artist) -> Unit) {
+fun LibraryScreen(state: LibraryUiState, scan: ScanState, onAlbum: (String) -> Unit, onArtist: (Artist) -> Unit, onPlay: (List<TrackEntity>, Int) -> Unit) {
     var tab by rememberSaveable { mutableStateOf(Tab.ALBUMS) }
     Column(Modifier.fillMaxSize()) {
         Column(
@@ -75,7 +77,9 @@ fun LibraryScreen(state: LibraryUiState, scan: ScanState, onAlbum: (String) -> U
                 items(state.index.albums, key = { it.id }) { AlbumCard(it, { onAlbum(it.id) }) }
             }
             Tab.SONGS -> LazyColumn(contentPadding = padding, modifier = Modifier.fillMaxSize()) {
-                items(state.index.songs, key = { it.id }) { TrackRow(it, showArt = true) }
+                itemsIndexed(state.index.songs, key = { _, track -> track.id }) { position, track ->
+                    TrackRow(track, showArt = true, onClick = { onPlay(state.index.songs, position) })
+                }
             }
             Tab.ARTISTS -> LazyColumn(contentPadding = padding, modifier = Modifier.fillMaxSize()) {
                 items(state.index.artists, key = { it.albums.first().id }) { ArtistRow(it) { onArtist(it) } }

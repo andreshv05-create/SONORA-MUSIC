@@ -111,11 +111,10 @@ fun AlbumCard(album: Album, onClick: () -> Unit, modifier: Modifier = Modifier) 
     }
 }
 
-/** Fila informativa: la reproducción llega en la Fase 3, por eso no es pulsable. */
 @Composable
-fun TrackRow(track: TrackEntity, showArt: Boolean, modifier: Modifier = Modifier) {
+fun TrackRow(track: TrackEntity, showArt: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Row(
-        modifier = modifier.fillMaxWidth().padding(vertical = SonoraSpacing.sm),
+        modifier = modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = SonoraSpacing.sm),
         horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.md),
         verticalAlignment = Alignment.CenterVertically,
     ) {

@@ -11,7 +11,10 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.layout.Row
+import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -34,7 +37,7 @@ private fun BackButton(onBack: () -> Unit) {
 }
 
 @Composable
-fun AlbumScreen(album: Album, onBack: () -> Unit) {
+fun AlbumScreen(album: Album, onBack: () -> Unit, onPlay: (Int, Boolean) -> Unit) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(SonoraSpacing.lg)) {
         item {
             Column(verticalArrangement = Arrangement.spacedBy(SonoraSpacing.sm)) {
@@ -49,9 +52,15 @@ fun AlbumScreen(album: Album, onBack: () -> Unit) {
                     ).joinToString(" · "),
                     color = SonoraColors.TextSecondary,
                 )
+                Row(horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.md)) {
+                    Button(onClick = { onPlay(0, false) }) { Text(stringResource(R.string.play)) }
+                    OutlinedButton(onClick = { onPlay(0, true) }) { Text(stringResource(R.string.shuffle)) }
+                }
             }
         }
-        items(album.tracks, key = { it.id }) { TrackRow(it, showArt = false) }
+        itemsIndexed(album.tracks, key = { _, track -> track.id }) { position, track ->
+            TrackRow(track, showArt = false, onClick = { onPlay(position, false) })
+        }
     }
 }
 
