@@ -129,8 +129,8 @@ def local_formats():
     for kind in ("flac", "wav", "mp3", "aac", "alac", "opus", "vorbis"):
         # Android no lee las etiquetas de WAV: la app muestra el nombre del archivo.
         title = "wav" if kind == "wav" else f"Local {kind}"
-        shell("input swipe 500 700 500 1900 100")
-        shell("input swipe 500 700 500 1900 100")
+        shell("input swipe 500 1300 500 2000 100")
+        shell("input swipe 500 1300 500 2000 100")
         time.sleep(1)
         tap(text(title, scroll=True))
         time.sleep(4)
