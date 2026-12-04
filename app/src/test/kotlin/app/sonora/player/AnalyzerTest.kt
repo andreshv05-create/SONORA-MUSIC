@@ -160,6 +160,12 @@ class AnalyzerTest {
     }
 
     @Test
+    fun relativeRedirectFromAnAddressWithoutPathStaysOnTheServer() {
+        // Así responde la raíz de Jellyfin: «Location: web/».
+        assertEquals("https://a.test:8096/web/", UrlPolicy.child("https://a.test:8096", "web/", false))
+    }
+
+    @Test
     fun manifestCannotQueryAnotherServer() {
         val other = manifest.replace("api/tracks", "https://otro.test/api")
         val result = analyze("https://a.test/m", "https://a.test/m" to Page(other))

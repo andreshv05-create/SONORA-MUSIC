@@ -28,7 +28,6 @@ import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 import org.json.JSONTokener
-import java.net.URI
 
 /**
  * Manifiesto SONORA: un servidor propio describe **con datos** cómo leer su API REST
@@ -120,11 +119,7 @@ class ManifestSource(
     /** Las consultas de la API solo pueden ir al mismo servidor que publica el manifiesto. */
     private fun endpoint(base: String, reference: String): String {
         // El origen se compara antes de resolver nombres: otro servidor ni siquiera se consulta.
-        val absolute = try {
-            URI(base).resolve(reference).toString()
-        } catch (e: IllegalArgumentException) {
-            throw SourceException(Problem.BAD_ADDRESS)
-        }
+        val absolute = UrlPolicy.absolute(base, reference).toString()
         if (!UrlPolicy.sameOrigin(base, absolute)) throw SourceException(Problem.BLOCKED_ADDRESS)
         return checked(base, reference)
     }

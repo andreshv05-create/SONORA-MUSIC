@@ -48,6 +48,14 @@ object UrlPolicy {
 
     private fun port(uri: URI): Int = if (uri.port >= 0) uri.port else if (uri.scheme.equals("http", true)) 80 else 443
 
+    /** Resuelve [reference] contra [parent] sin consultar la red. */
+    fun absolute(parent: String, reference: String): URI = runCatching {
+        var base = URI(parent)
+        // java.net.URI pega la ruta relativa al puerto si la base no tiene ninguna ("host:80web/").
+        if (base.rawPath.isNullOrEmpty() && base.rawQuery == null) base = URI("$parent/")
+        base.resolve(reference.trim())
+    }.getOrNull() ?: throw SourceException(Problem.BAD_ADDRESS)
+
     fun child(
         parent: String,
         reference: String,
@@ -55,8 +63,7 @@ object UrlPolicy {
         resolve: (String) -> List<InetAddress> = { InetAddress.getAllByName(it).toList() },
     ): String {
         val base = URI(parent)
-        val target = runCatching { base.resolve(reference.trim()) }.getOrNull()
-            ?: throw SourceException(Problem.BAD_ADDRESS)
+        val target = absolute(parent, reference)
         val url = document(target.toString(), allowHttp)
         val child = URI(url)
         if (child.host.equals(base.host, ignoreCase = true)) return url
