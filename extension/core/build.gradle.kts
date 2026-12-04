@@ -26,3 +26,8 @@ dependencies {
     // En el teléfono org.json lo aporta Android; en las pruebas JVM hace falta el real.
     testImplementation(libs.json)
 }
+
+// Cada prueba queda a la vista en el registro de compilación.
+tasks.withType<Test>().configureEach {
+    testLogging { events("passed", "failed", "skipped") }
+}
