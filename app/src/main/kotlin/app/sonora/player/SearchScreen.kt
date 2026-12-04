@@ -20,6 +20,7 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -46,6 +47,7 @@ fun SearchScreen(
     onArtist: (Artist) -> Unit,
     onPlay: (List<TrackEntity>, Int) -> Unit,
     onList: (Long) -> Unit,
+    onDownload: (List<String>) -> Unit,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     var format by rememberSaveable { mutableStateOf<String?>(null) }
@@ -136,6 +138,14 @@ fun SearchScreen(
                                     shape = CircleShape,
                                 )
                             }
+                        }
+                    }
+                }
+                val pending = pendingDownloads(state, songs)
+                if (query.isNotBlank() && pending.size > 1) {
+                    item {
+                        TextButton(onClick = { onDownload(pending) }) {
+                            Text(stringResource(R.string.download_all, pending.size))
                         }
                     }
                 }

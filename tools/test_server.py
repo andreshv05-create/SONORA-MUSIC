@@ -9,6 +9,7 @@ import http.server
 import json
 import os
 import sys
+import time
 
 TOKEN = os.environ.get("SONORA_TEST_TOKEN", "")
 
@@ -40,6 +41,16 @@ DOCUMENTS = {
 }
 
 
+# Archivos lentos para probar pausar y continuar: el FLAC de prueba con relleno.
+SLOW = {"/lento1.flac": 9_000_000, "/lento2.flac": 9_500_000}
+RESUMED = []
+DOCUMENTS["/lenta"] = ("application/xspf+xml", """<?xml version="1.0"?><playlist version="1" xmlns="http://xspf.org/ns/0/">
+<title>Lista lenta</title><trackList>
+<track><location>/lento1.flac</location><title>Lenta uno</title><license>https://creativecommons.org/publicdomain/zero/1.0/</license></track>
+<track><location>/lento2.flac</location><title>Lenta dos</title><license>https://creativecommons.org/publicdomain/zero/1.0/</license></track>
+</trackList></playlist>""")
+
+
 class Handler(http.server.SimpleHTTPRequestHandler):
     def send(self, status, body=b"", kind="application/json", location=None):
         self.send_response(status)
@@ -50,9 +61,37 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def slow(self, path):
+        with open(os.path.join(self.directory, "tono.flac"), "rb") as file:
+            data = file.read() + bytes(SLOW[path])
+        etag = f'"{len(data)}"'
+        start = 0
+        asked = self.headers.get("Range", "")
+        if asked.startswith("bytes=") and self.headers.get("If-Range", etag) == etag:
+            start = int(asked[6:].split("-")[0] or 0)
+        self.send_response(206 if start else 200)
+        self.send_header("Content-Type", "audio/flac")
+        self.send_header("Content-Length", str(len(data) - start))
+        self.send_header("ETag", etag)
+        if start:
+            self.send_header("Content-Range", f"bytes {start}-{len(data) - 1}/{len(data)}")
+            if self.headers.get("If-Range"):
+                RESUMED.append(start)
+        self.end_headers()
+        try:
+            for position in range(start, len(data), 15_000):
+                self.wfile.write(data[position:position + 15_000])
+                time.sleep(0.1)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+
     def do_GET(self):
         path = self.path.split("?")[0]
-        if path in DOCUMENTS:
+        if path in SLOW:
+            self.slow(path)
+        elif path == "/lento-estado":
+            self.send(200, json.dumps(RESUMED).encode())
+        elif path in DOCUMENTS:
             kind, text = DOCUMENTS[path]
             self.send(200, text.encode(), kind)
         elif path == "/salto.mp3":

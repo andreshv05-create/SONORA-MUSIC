@@ -177,6 +177,8 @@ fun RepositoriesScreen(
     manager: RepositoryManager,
     syncing: Set<Long>,
     onEdit: (Long) -> Unit,
+    onDownloads: () -> Unit,
+    onSelect: (Long) -> Unit,
 ) {
     var deleting by remember { mutableStateOf<RepositoryEntity?>(null) }
     var details by remember { mutableStateOf<RepositoryEntity?>(null) }
@@ -245,6 +247,11 @@ fun RepositoriesScreen(
                 Text(stringResource(R.string.my_sources_text), color = SonoraColors.TextSecondary)
             }
         }
+        item {
+            OutlinedButton(onClick = onDownloads, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(R.string.downloads_button, state.downloaded.size, state.downloading.size))
+            }
+        }
         items(state.servers, key = { it.id }) { repository ->
             RepositoryCard(
                 repository,
@@ -256,6 +263,8 @@ fun RepositoriesScreen(
                 onDetails = { details = repository },
                 onShare = { share(context, repository) },
                 onDelete = { deleting = repository },
+                onDownload = { onSelect(repository.id) }
+                    .takeIf { capabilitiesOf(repository).contains(Capability.DOWNLOAD) },
             )
         }
         item {
@@ -335,6 +344,7 @@ private fun RepositoryCard(
     onDetails: () -> Unit,
     onShare: () -> Unit,
     onDelete: () -> Unit,
+    onDownload: (() -> Unit)?,
 ) {
     var menu by remember { mutableStateOf(false) }
     Card {
@@ -370,6 +380,7 @@ private fun RepositoryCard(
                         )
                     }
                     item(R.string.sync, repository.enabled && status != RepositoryStatus.SYNCING, onSync)
+                    onDownload?.let { item(R.string.download_songs, action = it) }
                     item(R.string.edit, action = onEdit)
                     item(R.string.information, action = onDetails)
                     item(R.string.share_invite, action = onShare)

@@ -1,6 +1,15 @@
 package app.sonora.repository.manager
 
 import android.content.Context
+import android.net.Uri
+import app.sonora.core.database.DownloadTaskEntity
+import app.sonora.repository.api.DownloadSource
+import app.sonora.repository.api.transfer
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.job
+import kotlin.coroutines.coroutineContext
 import app.sonora.core.database.ArtCache
 import app.sonora.core.database.DownloadEntity
 import app.sonora.core.database.RepositoryEntity
@@ -81,12 +90,16 @@ class RepositoryManager private constructor(context: Context) {
     val repositories: Flow<List<RepositoryEntity>> = dao.observeRepositories()
     val downloads: Flow<List<DownloadEntity>> = dao.observeDownloads()
     val syncing: StateFlow<Set<Long>> = busy.asStateFlow()
-    val downloadStates: Flow<DownloadStates> = DownloadWorker.states(appContext)
+    val queue: Flow<List<DownloadTaskEntity>> = dao.observeQueue()
+    val downloadStates: Flow<DownloadStates> = queue.map { tasks ->
+        fun ids(status: (String) -> Boolean) = tasks.filter { status(it.status) }.mapTo(HashSet()) { it.trackId }
+        DownloadStates(ids { it == QUEUED || it == RUNNING }, ids { it == FAILED }, ids { it == PAUSED })
+    }
+    private val preferences by lazy { appContext.getSharedPreferences("repositories", Context.MODE_PRIVATE) }
 
     fun scheduleDailySync() = SyncWorker.schedule(appContext)
 
     private val deviceId: String by lazy {
-        val preferences = appContext.getSharedPreferences("repositories", Context.MODE_PRIVATE)
         preferences.getString("device", null)
             ?: UUID.randomUUID().toString().also { preferences.edit().putString("device", it).apply() }
     }
@@ -251,6 +264,7 @@ class RepositoryManager private constructor(context: Context) {
         scope.launch {
             libraryMutex.withLock {
                 val folder = folderOf(id)
+                dao.queue().filter { it.trackId.startsWith("$folder:") }.forEach { discardTask(it.trackId) }
                 dao.downloads().filter { it.trackId.startsWith("$folder:") }.forEach { forget(it) }
                 dao.deleteTracksOfFolder(folder)
                 dao.deleteRepository(id)
@@ -390,6 +404,7 @@ class RepositoryManager private constructor(context: Context) {
         val gone = known.keys.filter { it !in present }
         gone.chunked(500).forEach { dao.deleteTracks(it) }
         val removed = gone.toHashSet()
+        dao.queue().filter { it.trackId in removed }.forEach { discardTask(it.trackId) }
         dao.downloads().filter { it.trackId in removed }.forEach { forget(it) }
     }
 
@@ -438,8 +453,79 @@ class RepositoryManager private constructor(context: Context) {
     fun audio(repositoryId: Long, request: MediaRequest, position: Long, length: Long): AudioStream =
         http.audio(request, dao.repositoryBlocking(repositoryId)?.allowHttp == true, position, length)
 
+    // ---- cola de descargas ----
+
+    /** Cuántas descargas se hacen a la vez. */
+    var downloadLimit: Int
+        get() = preferences.getInt("download_limit", DEFAULT_LIMIT).coerceIn(1, MAX_LIMIT)
+        set(value) = preferences.edit().putInt("download_limit", value.coerceIn(1, MAX_LIMIT)).apply()
+
+    fun download(trackId: String) = downloadAll(listOf(trackId))
+
+    /** Pone en la cola lo que aún no está descargado; lo pausado o fallido vuelve a intentarse. */
+    fun downloadAll(trackIds: List<String>) {
+        if (trackIds.isEmpty()) return
+        scope.launch {
+            val done = dao.downloads().mapTo(HashSet()) { it.trackId }
+            val wanted = trackIds.filter { it !in done }
+            val now = System.currentTimeMillis()
+            dao.addTasks(wanted.mapIndexed { index, id -> DownloadTaskEntity(id, QUEUED, createdAt = now + index) })
+            wanted.chunked(500).forEach { dao.resumeTasks(it) }
+            DownloadWorker.start(appContext)
+        }
+    }
+
+    fun pauseDownloads(trackIds: List<String>) {
+        scope.launch { trackIds.chunked(500).forEach { dao.pauseTasks(it) } }
+    }
+
+    /** Continúa las pausadas y reintenta las fallidas. */
+    fun resumeDownloads(trackIds: List<String>) {
+        scope.launch {
+            trackIds.chunked(500).forEach { dao.resumeTasks(it) }
+            DownloadWorker.start(appContext)
+        }
+    }
+
+    fun cancelDownloads(trackIds: List<String>) {
+        scope.launch { libraryMutex.withLock { trackIds.forEach { discardTask(it) } } }
+    }
+
+    /** Cancela lo pendiente o borra el archivo ya descargado. */
+    fun removeDownload(trackId: String) {
+        scope.launch {
+            libraryMutex.withLock {
+                discardTask(trackId)
+                dao.downloads().firstOrNull { it.trackId == trackId }?.let { forget(it) }
+            }
+        }
+    }
+
+    internal suspend fun interruptedDownloads() = dao.requeueInterrupted()
+
+    internal suspend fun queuedDownloads(): List<DownloadTaskEntity> = dao.queue().filter { it.status == QUEUED }
+
     /** Solo lo llama [DownloadWorker]. */
-    internal suspend fun performDownload(trackId: String) = withContext(Dispatchers.IO) {
+    internal suspend fun runDownload(trackId: String) {
+        if (dao.startTask(trackId) == 0) return
+        try {
+            performDownload(trackId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            val problem = (e as? SourceException)?.problem ?: Problem.SERVER_ERROR
+            val attempts = (dao.task(trackId)?.attempts ?: 0) + 1
+            if (problem == Problem.UNREACHABLE && attempts < MAX_ATTEMPTS) {
+                delay(RETRY_DELAY_MS * attempts)
+                dao.stopTask(trackId, QUEUED, problem.name, attempts)
+            } else {
+                dao.stopTask(trackId, FAILED, problem.name, attempts)
+            }
+        }
+    }
+
+    private suspend fun performDownload(trackId: String) = withContext(Dispatchers.IO) {
+        val task = dao.task(trackId) ?: return@withContext
         val track = dao.tracksById(listOf(trackId)).firstOrNull() ?: throw SourceException(Problem.NOT_RECOGNIZED)
         val repositoryId = trackId.split(':')[1].toLong()
         val repository = dao.repository(repositoryId)?.takeIf { it.enabled }
@@ -451,63 +537,70 @@ class RepositoryManager private constructor(context: Context) {
             throw SourceException(Problem.FORBIDDEN)
         }
         val songId = trackId.removePrefix("${folderOf(repositoryId)}:")
-        val request = (source as app.sonora.repository.api.DownloadSource).download(TrackRef(songId, track.locator))
+        val request = (source as DownloadSource).download(TrackRef(songId, track.locator))
         val extension = track.fileName.substringAfterLast('.').filter { it.isLetterOrDigit() }.take(5)
-        val directory = File(appContext.filesDir, "downloads").apply { mkdirs() }
-        val name = UUID.nameUUIDFromBytes(trackId.toByteArray()).toString() + ".$extension"
-        val target = File(directory, name)
-        val partial = File(directory, "$name.part")
-        try {
-            // Con credenciales no se siguen redirecciones.
-            val redirect: ((String, String) -> String)? = if (repository.authType == AuthMethod.NONE.name) {
-                { from, to -> UrlPolicy.child(from, to, repository.allowHttp) }
+        val partial = partialFile(trackId)
+        val target = File(downloadDirectory(), "${fileKey(trackId)}.$extension")
+        // Con credenciales no se siguen redirecciones.
+        val redirect: ((String, String) -> String)? = if (repository.authType == AuthMethod.NONE.name) {
+            { from, to -> UrlPolicy.child(from, to, repository.allowHttp) }
+        } else {
+            null
+        }
+        val job = coroutineContext.job
+        var markTime = 0L
+        var markBytes = 0L
+        var speed = 0L
+        var stopped = false
+        val complete = http.transfer(
+            request, partial, task.validator, redirect, MAX_DOWNLOAD,
+            freeSpace = { downloadDirectory().usableSpace - SPARE_SPACE },
+        ) { bytes, total, validator ->
+            val now = System.nanoTime() / 1_000_000
+            val first = markTime == 0L
+            if (first || now - markTime >= PROGRESS_MS || bytes == total) {
+                if (!first && now > markTime) speed = (bytes - markBytes) * 1000 / (now - markTime)
+                markTime = now
+                markBytes = bytes
+                stopped = dao.taskProgressBlocking(trackId, bytes, total, speed, validator) == 0
+            }
+            !stopped && job.isActive
+        }
+        job.ensureActive()
+        if (!complete) return@withContext
+        libraryMutex.withLock {
+            // Pudo cancelarse justo al terminar.
+            if (dao.task(trackId) == null) {
+                partial.delete()
             } else {
-                null
-            }
-            http.open(HttpRequest(request.url, headers = request.headers), redirect).use { response ->
-                val type = response.headers["content-type"].orEmpty()
-                // Un error devuelto como página o JSON no se guarda como si fuera música.
-                if (type.startsWith("text/") || type.contains("json") || type.contains("xml")) {
-                    throw SourceException(Problem.SERVER_ERROR)
-                }
-                val expected = response.headers["content-length"]?.toLongOrNull()
-                if ((expected ?: 0) > MAX_DOWNLOAD || directory.usableSpace < (expected ?: 0) + SPARE_SPACE) {
-                    throw SourceException(Problem.TOO_LARGE)
-                }
-                var total = 0L
-                partial.outputStream().use { output ->
-                    val buffer = ByteArray(64 * 1024)
-                    while (true) {
-                        val read = try {
-                            response.body.read(buffer)
-                        } catch (e: java.io.IOException) {
-                            throw SourceException(Problem.UNREACHABLE)
-                        }
-                        if (read < 0) break
-                        total += read
-                        if (total > MAX_DOWNLOAD) throw SourceException(Problem.TOO_LARGE)
-                        output.write(buffer, 0, read)
-                    }
-                }
-                if (total == 0L || (expected != null && total != expected)) throw SourceException(Problem.UNREACHABLE)
                 if (!partial.renameTo(target)) throw SourceException(Problem.SERVER_ERROR)
-                dao.upsertDownload(DownloadEntity(trackId, target.absolutePath, total, System.currentTimeMillis()))
+                dao.upsertDownload(DownloadEntity(trackId, target.absolutePath, target.length(), System.currentTimeMillis()))
+                dao.deleteTask(trackId)
             }
-        } finally {
-            partial.delete()
         }
     }
 
-    fun download(trackId: String) = DownloadWorker.enqueue(appContext, trackId)
+    private fun downloadDirectory() = File(appContext.filesDir, "downloads").apply { mkdirs() }
 
-    fun removeDownload(trackId: String) {
-        DownloadWorker.cancel(appContext, trackId)
-        scope.launch { dao.downloads().firstOrNull { it.trackId == trackId }?.let { forget(it) } }
+    private fun fileKey(trackId: String) = UUID.nameUUIDFromBytes(trackId.toByteArray()).toString()
+
+    private fun partialFile(trackId: String) = File(downloadDirectory(), "${fileKey(trackId)}.part")
+
+    private suspend fun discardTask(trackId: String) {
+        dao.deleteTask(trackId)
+        partialFile(trackId).delete()
     }
 
     private suspend fun forget(download: DownloadEntity) {
         File(download.path).delete()
         dao.deleteDownload(download.trackId)
+    }
+
+    // ---- respaldo ----
+
+    /** Copia lo descargado, con carátulas y metadatos, a la carpeta que elija el usuario. */
+    suspend fun exportDownloads(tree: Uri): ExportResult = withContext(Dispatchers.IO) {
+        LibraryExport(appContext, dao).export(tree)
     }
 
     // ---- utilidades ----
@@ -545,6 +638,15 @@ class RepositoryManager private constructor(context: Context) {
         private const val MAX_SEEN = 2_000
         private const val MAX_DOWNLOAD = 2L * 1024 * 1024 * 1024
         private const val SPARE_SPACE = 200L * 1024 * 1024
+        private const val DEFAULT_LIMIT = 2
+        const val MAX_LIMIT = 4
+        private const val MAX_ATTEMPTS = 3
+        private const val RETRY_DELAY_MS = 4_000L
+        private const val PROGRESS_MS = 500L
+        const val QUEUED = "QUEUED"
+        const val RUNNING = "RUNNING"
+        const val PAUSED = "PAUSED"
+        const val FAILED = "FAILED"
 
         @Volatile
         private var instance: RepositoryManager? = null

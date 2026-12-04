@@ -14,6 +14,7 @@ import app.sonora.repository.api.Invite
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import app.sonora.core.database.TrackEntity
+import app.sonora.core.database.folderOf
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
@@ -115,13 +116,22 @@ fun SonoraApp(
                 )
             }
             composable(Destination.SEARCH.route) {
-                SearchScreen(library, openAlbum, openArtist, play) { navController.navigate("list/$it") }
+                SearchScreen(
+                    library, openAlbum, openArtist, play,
+                    onList = { navController.navigate("list/$it") },
+                    onDownload = { viewModel.servers.downloadAll(it) },
+                )
             }
             composable(Destination.REPOSITORIES.route) {
-                RepositoriesScreen(library, viewModel.servers, syncing) {
-                    pending = null
-                    navController.navigate("repository/$it")
-                }
+                RepositoriesScreen(
+                    library, viewModel.servers, syncing,
+                    onEdit = {
+                        pending = null
+                        navController.navigate("repository/$it")
+                    },
+                    onDownloads = { navController.navigate("downloads") },
+                    onSelect = { navController.navigate("select/$it") },
+                )
             }
             composable(Destination.SETTINGS.route) {
                 SettingsScreen(library, scan, addFolder, viewModel::removeFolder, viewModel::rescan)
@@ -143,14 +153,12 @@ fun SonoraApp(
                 val id = entry.arguments?.getString("id")
                 val album = library.index.albums.firstOrNull { it.id == id }
                 if (album != null) {
-                    val downloadable = album.tracks.filter {
-                        library.canDownload(it) && it.id !in library.downloaded && it.id !in library.downloading
-                    }
+                    val downloadable = pendingDownloads(library, album.tracks)
                     AlbumScreen(
                         album,
                         onBack = { navController.popBackStack() },
                         downloadable = downloadable.size,
-                        onDownload = { downloadable.forEach { viewModel.servers.download(it.id) } },
+                        onDownload = { viewModel.servers.downloadAll(downloadable) },
                     ) { index, shuffle -> player.play(album.tracks, index, shuffle) }
                 }
             }
@@ -189,10 +197,19 @@ fun SonoraApp(
                 val key = entry.arguments?.getString("key")
                 val back: () -> Unit = { navController.popBackStack() }
                 val playlist = library.playlists.firstOrNull { it.id.toString() == key }
+                val listed = when {
+                    key == FAVORITES_KEY -> library.tracks(library.favorites)
+                    playlist != null -> library.tracks(playlist.trackIds)
+                    else -> emptyList()
+                }
+                val pendingList = pendingDownloads(library, listed)
+                val downloadList = { viewModel.servers.downloadAll(pendingList) }
                 when {
                     key == FAVORITES_KEY -> TrackListScreen(
-                        stringResource(R.string.favorites), library.tracks(library.favorites), back, play,
+                        stringResource(R.string.favorites), listed, back, play,
                         onRemove = { viewModel.setFavorite(it, false) },
+                        downloadable = pendingList.size,
+                        onDownload = downloadList,
                     )
                     key == HISTORY_KEY -> TrackListScreen(
                         stringResource(R.string.recently_played), library.tracks(library.history), back, play,
@@ -201,13 +218,32 @@ fun SonoraApp(
                         stringResource(R.string.possible_duplicates), possibleDuplicates(library.index.songs), back, play,
                     )
                     playlist != null -> TrackListScreen(
-                        playlist.name, library.tracks(playlist.trackIds), back, play,
+                        playlist.name, listed, back, play,
                         onRemove = { viewModel.removeFromPlaylist(playlist.id, it) },
                         onDelete = {
                             viewModel.deletePlaylist(playlist.id)
                             back()
                         },
+                        downloadable = pendingList.size,
+                        onDownload = downloadList,
                     )
+                }
+            }
+            composable("downloads") {
+                DownloadsScreen(library, viewModel.servers) { navController.popBackStack() }
+            }
+            composable("select/{id}") { entry ->
+                val folder = folderOf(entry.arguments?.getString("id")?.toLongOrNull() ?: 0L)
+                val songs = library.index.songs.filter { it.folderUri == folder }
+                val pendingIds = pendingDownloads(library, songs).toHashSet()
+                SelectScreen(
+                    stringResource(R.string.download_songs),
+                    songs.filter { it.id in pendingIds },
+                    onBack = { navController.popBackStack() },
+                ) {
+                    viewModel.servers.downloadAll(it)
+                    navController.popBackStack()
+                    navController.navigate("downloads")
                 }
             }
             composable("artist/{id}") { entry ->

@@ -116,6 +116,8 @@ fun TrackListScreen(
     onPlay: (List<TrackEntity>, Int) -> Unit,
     onRemove: ((String) -> Unit)? = null,
     onDelete: (() -> Unit)? = null,
+    downloadable: Int = 0,
+    onDownload: () -> Unit = {},
 ) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(SonoraSpacing.lg)) {
         item {
@@ -125,6 +127,9 @@ fun TrackListScreen(
                 Row(horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.md)) {
                     if (tracks.isNotEmpty()) Button(onClick = { onPlay(tracks, 0) }) { Text(stringResource(R.string.play)) }
                     if (onDelete != null) TextButton(onClick = onDelete) { Text(stringResource(R.string.delete_playlist)) }
+                }
+                if (downloadable > 0) {
+                    Button(onClick = onDownload) { Text(stringResource(R.string.download_all, downloadable)) }
                 }
             }
         }

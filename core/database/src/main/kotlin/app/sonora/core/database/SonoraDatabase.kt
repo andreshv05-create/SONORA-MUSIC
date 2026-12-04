@@ -12,9 +12,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
     entities = [
         FolderEntity::class, TrackEntity::class, FavoriteEntity::class, HistoryEntity::class,
         PlaylistEntity::class, PlaylistEntryEntity::class, RepositoryEntity::class,
-        DownloadEntity::class,
+        DownloadEntity::class, DownloadTaskEntity::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = false,
 )
 abstract class SonoraDatabase : RoomDatabase() {
@@ -27,9 +27,17 @@ abstract class SonoraDatabase : RoomDatabase() {
         /** Una sola instancia para la interfaz y el servicio de reproducción. */
         fun get(context: Context): SonoraDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, SonoraDatabase::class.java, "sonora.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                 .build()
                 .also { instance = it }
+        }
+
+        private val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `download_queue` (`trackId` TEXT NOT NULL, `status` TEXT NOT NULL, `bytes` INTEGER NOT NULL, `total` INTEGER NOT NULL, `speed` INTEGER NOT NULL, `error` TEXT, `attempts` INTEGER NOT NULL, `validator` TEXT, `createdAt` INTEGER NOT NULL, PRIMARY KEY(`trackId`))",
+                )
+            }
         }
 
         private val MIGRATION_3_4 = object : Migration(3, 4) {

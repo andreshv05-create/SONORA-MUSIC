@@ -2,6 +2,7 @@ package app.sonora.core.database
 
 import androidx.room.Dao
 import androidx.room.Insert
+import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
@@ -119,4 +120,40 @@ interface LibraryDao {
 
     @Query("DELETE FROM downloads WHERE trackId = :trackId")
     suspend fun deleteDownload(trackId: String)
+
+    // ---- cola de descargas ----
+
+    @Query("SELECT * FROM download_queue ORDER BY createdAt, trackId")
+    fun observeQueue(): Flow<List<DownloadTaskEntity>>
+
+    @Query("SELECT * FROM download_queue ORDER BY createdAt, trackId")
+    suspend fun queue(): List<DownloadTaskEntity>
+
+    @Query("SELECT * FROM download_queue WHERE trackId = :trackId")
+    suspend fun task(trackId: String): DownloadTaskEntity?
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun addTasks(tasks: List<DownloadTaskEntity>)
+
+    @Query("DELETE FROM download_queue WHERE trackId = :trackId")
+    suspend fun deleteTask(trackId: String)
+
+    @Query("UPDATE download_queue SET status = 'RUNNING', speed = 0 WHERE trackId = :trackId AND status = 'QUEUED'")
+    suspend fun startTask(trackId: String): Int
+
+    /** Devuelve 0 si ya no debe seguir (pausada, cancelada o reemplazada). */
+    @Query("UPDATE download_queue SET bytes = :bytes, total = :total, speed = :speed, validator = :validator WHERE trackId = :trackId AND status = 'RUNNING'")
+    fun taskProgressBlocking(trackId: String, bytes: Long, total: Long, speed: Long, validator: String?): Int
+
+    @Query("UPDATE download_queue SET status = :status, speed = 0, error = :error, attempts = :attempts WHERE trackId = :trackId AND status = 'RUNNING'")
+    suspend fun stopTask(trackId: String, status: String, error: String?, attempts: Int)
+
+    @Query("UPDATE download_queue SET status = 'QUEUED', speed = 0 WHERE status = 'RUNNING'")
+    suspend fun requeueInterrupted()
+
+    @Query("UPDATE download_queue SET status = 'PAUSED', speed = 0 WHERE trackId IN (:ids) AND status IN ('QUEUED', 'RUNNING')")
+    suspend fun pauseTasks(ids: List<String>)
+
+    @Query("UPDATE download_queue SET status = 'QUEUED', error = NULL, attempts = 0 WHERE trackId IN (:ids) AND status IN ('PAUSED', 'FAILED')")
+    suspend fun resumeTasks(ids: List<String>)
 }

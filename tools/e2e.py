@@ -4,6 +4,8 @@ Actualiza desde la versión instalada (con un servidor ya guardado), agrega repo
 reproduce, descarga, apaga los servidores y reproduce sin conexión, y prueba archivos locales.
 """
 import hashlib
+import urllib.request
+import json
 import os
 import re
 import sqlite3
@@ -245,6 +247,47 @@ def downloads_match(originals):
     assert found == wanted, f"Las descargas no son idénticas a los originales: {names}"
 
 
+def download_queue():
+    analyze("http://10.0.2.2:8800/lenta")
+    confirm("Lista XSPF", "lenta")
+    search("Lenta")
+    tap(text("Download all (2)", scroll=True))
+    tap(any_case("Sources"))
+    scroll_top()
+    tap(containing("Download manager (", scroll=True))
+    containing("In progress", scroll=True)
+    screenshot("cola-descargando")
+    scroll_top()
+    tap(text("Pause all", scroll=True))
+    containing("Paused", scroll=True)
+    screenshot("cola-en-pausa")
+    scroll_top()
+    tap(text("Resume all", scroll=True))
+    wanted = set()
+    with open("/tmp/music/tono.flac", "rb") as file:
+        data = file.read()
+    for padding in (9_000_000, 9_500_000):
+        wanted.add(hashlib.sha256(data + bytes(padding)).hexdigest())
+    end = time.time() + 240
+    while True:
+        found = set()
+        for name in shell(f"run-as {APP} ls files/downloads").split():
+            if not name.endswith(".part"):
+                content = adb("exec-out", f"run-as {APP} cat files/downloads/{name}")
+                found.add(hashlib.sha256(content).hexdigest())
+        if wanted <= found:
+            break
+        assert time.time() < end, "La cola no terminó o los archivos no son idénticos"
+        time.sleep(5)
+    with urllib.request.urlopen("http://127.0.0.1:8800/lento-estado") as response:
+        resumed = json.load(response)
+    assert resumed, "No se continuó desde donde se pausó"
+    print(f"Continuadas desde: {resumed}")
+    containing("Completed downloads", scroll=True)
+    screenshot("cola-completada")
+    alive()
+
+
 def main(old_apk, new_apk):
     shell("settings put secure show_ime_with_hard_keyboard 0", check=False)
 
@@ -271,7 +314,7 @@ def main(old_apk, new_apk):
     tap(any_case("Sources"))
     containing("Songs: 3", scroll=True, wait=60)
     text("Connected", scroll=True)
-    assert database_version() == 4, "La migración no se aplicó"
+    assert database_version() == 5, "La migración no se aplicó"
     screenshot("1-actualizada")
 
     step("la invitación solo rellena el formulario")
@@ -381,6 +424,9 @@ def main(old_apk, new_apk):
     step("catálogo sin audio se rechaza")
     analyze("http://10.0.2.2:8800/mudo")
     expect_and_close("none of the first songs delivers audio", "sin-audio")
+
+    step("descarga por lotes con pausa y reanudación")
+    download_queue()
 
     step("índice de repositorios")
     analyze("http://10.0.2.2:8800/indice")

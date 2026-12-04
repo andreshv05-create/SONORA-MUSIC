@@ -51,6 +51,24 @@ data class DownloadEntity(
     val downloadedAt: Long,
 )
 
+/** Descarga pendiente. Al completarse se borra de aquí y pasa a `downloads`. */
+@Entity(tableName = "download_queue")
+data class DownloadTaskEntity(
+    @PrimaryKey val trackId: String,
+    /** QUEUED, RUNNING, PAUSED o FAILED. */
+    val status: String,
+    val bytes: Long = 0,
+    /** -1 o 0 si el servidor no informa el tamaño. */
+    val total: Long = 0,
+    /** Bytes por segundo. */
+    val speed: Long = 0,
+    val error: String? = null,
+    val attempts: Int = 0,
+    /** ETag o fecha del servidor, para continuar sin mezclar versiones. */
+    val validator: String? = null,
+    val createdAt: Long,
+)
+
 fun folderOf(repositoryId: Long) = "repo:$repositoryId"
 
 @Entity(tableName = "favorites")

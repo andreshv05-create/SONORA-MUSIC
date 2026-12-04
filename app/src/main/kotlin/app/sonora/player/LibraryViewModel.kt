@@ -26,6 +26,7 @@ data class LibraryUiState(
     val downloaded: Set<String> = emptySet(),
     val downloading: Set<String> = emptySet(),
     val downloadFailed: Set<String> = emptySet(),
+    val paused: Set<String> = emptySet(),
 ) {
     private val byId by lazy { index.songs.associateBy { it.id } }
 
@@ -72,6 +73,7 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
             downloaded = done,
             downloading = states.running - done,
             downloadFailed = states.failed - done,
+            paused = states.paused - done,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LibraryUiState())
 
