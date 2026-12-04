@@ -1,0 +1,60 @@
+name: Prueba en emulador
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['tools/**', '.github/workflows/e2e.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      # Contraseña desechable de un contenedor que solo existe durante esta prueba.
+      SONORA_TEST_PASSWORD: ci-solo-pruebas
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: Descargar APK anterior y actual
+        run: |
+          latest=$(gh release list --limit 50 --json tagName --jq '.[].tagName' | sed -n 's/^build-//p' | sort -n | tail -1)
+          gh release download build-10 --pattern '*.apk' --output old.apk
+          gh release download "build-$latest" --pattern '*.apk' --output new.apk
+          echo "Probando build $latest"
+      - name: Servidor Navidrome de prueba
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
+          mkdir -p /tmp/music
+          for f in flac mp3 opus; do
+            ffmpeg -loglevel error -f lavfi -i sine=frequency=440:duration=60 -ar 48000 \
+              -metadata title="Tono $f" -metadata artist=Prueba -metadata album=Formatos "/tmp/music/tono.$f"
+          done
+          docker run -d --name navidrome -p 4533:4533 -v /tmp/music:/music:ro \
+            -e ND_DEVAUTOCREATEADMINPASSWORD="$SONORA_TEST_PASSWORD" -e ND_ENABLEINSIGHTSCOLLECTOR=false \
+            deluan/navidrome:latest
+          for i in $(seq 1 60); do curl -sf http://127.0.0.1:4533/ping && break; sleep 2; done
+      - name: Habilitar KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Ejecutar en el emulador
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          profile: pixel_6
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -no-audio
+          script: python3 tools/e2e.py old.apk new.apk
+      - name: Guardar capturas
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e
+          path: |
+            e2e-out/*.png
+            e2e-out/logcat.txt
