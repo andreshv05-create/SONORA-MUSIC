@@ -253,11 +253,6 @@ fun RepositoriesScreen(
                 Text(stringResource(R.string.downloads_button, state.downloaded.size, state.downloading.size))
             }
         }
-        item {
-            OutlinedButton(onClick = onFiles, modifier = Modifier.fillMaxWidth()) {
-                Text(stringResource(R.string.file_repositories))
-            }
-        }
         items(state.servers, key = { it.id }) { repository ->
             RepositoryCard(
                 repository,
@@ -281,6 +276,9 @@ fun RepositoriesScreen(
                 onClick = { picker.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) },
                 modifier = Modifier.fillMaxWidth(),
             ) { Text(stringResource(R.string.import_file)) }
+            OutlinedButton(onClick = onFiles, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(R.string.file_repositories))
+            }
             if (state.servers.isNotEmpty()) {
                 TextButton(
                     onClick = { exporter.launch("sonora-repositorios.json") },
