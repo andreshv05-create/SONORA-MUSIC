@@ -1,5 +1,10 @@
 package app.sonora.player
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import app.sonora.media.scanner.Artist
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -20,7 +25,13 @@ import androidx.compose.foundation.layout.padding
 import app.sonora.core.designsystem.SonoraColors
 
 @Composable
-fun SonoraApp() {
+fun SonoraApp(viewModel: LibraryViewModel = viewModel()) {
+    val library by viewModel.state.collectAsStateWithLifecycle()
+    val scan by viewModel.scanState.collectAsStateWithLifecycle()
+    val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) viewModel.addFolder(uri)
+    }
+    val addFolder = { folderPicker.launch(null) }
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
@@ -59,8 +70,24 @@ fun SonoraApp() {
             startDestination = Destination.HOME.route,
             modifier = Modifier.padding(innerPadding),
         ) {
-            Destination.entries.forEach { destination ->
-                composable(destination.route) { SectionScreen(destination) }
+            val openAlbum = { id: String -> navController.navigate("album/$id") }
+            // Un artista se identifica por el id de su primer álbum.
+            val openArtist = { artist: Artist -> navController.navigate("artist/${artist.albums.first().id}") }
+            composable(Destination.HOME.route) { HomeScreen(library, scan, addFolder, openAlbum) }
+            composable(Destination.LIBRARY.route) { LibraryScreen(library, scan, openAlbum, openArtist) }
+            composable(Destination.SEARCH.route) { SearchScreen(library, openAlbum, openArtist) }
+            composable(Destination.SETTINGS.route) {
+                SettingsScreen(library, scan, addFolder, viewModel::removeFolder, viewModel::rescan)
+            }
+            composable("album/{id}") { entry ->
+                val id = entry.arguments?.getString("id")
+                val album = library.index.albums.firstOrNull { it.id == id }
+                if (album != null) AlbumScreen(album) { navController.popBackStack() }
+            }
+            composable("artist/{id}") { entry ->
+                val id = entry.arguments?.getString("id")
+                val artist = library.index.artists.firstOrNull { found -> found.albums.any { it.id == id } }
+                if (artist != null) ArtistScreen(artist, { navController.popBackStack() }, openAlbum)
             }
         }
     }

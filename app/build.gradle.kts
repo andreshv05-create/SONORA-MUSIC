@@ -19,7 +19,7 @@ android {
         minSdk = 27
         targetSdk = 36
         versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toInt() ?: 1
-        versionName = "0.1.0"
+        versionName = "0.2.0"
     }
     signingConfigs {
         if (keystorePath != null) {
@@ -53,7 +53,10 @@ android {
 
 dependencies {
     implementation(project(":core:designsystem"))
+    implementation(project(":media:scanner"))
     implementation(libs.activity.compose)
+    implementation(libs.lifecycle.viewmodel.compose)
+    implementation(libs.lifecycle.runtime.compose)
     implementation(libs.navigation.compose)
     testImplementation(libs.junit)
 }
