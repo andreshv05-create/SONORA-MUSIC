@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">SONORA</string>
+    <string name="nav_home">Inicio</string>
+    <string name="nav_library">Biblioteca</string>
+    <string name="nav_search">Buscar</string>
+    <string name="nav_settings">Ajustes</string>
+    <string name="empty_home">Aún no hay música. La importación de carpetas llega en la siguiente fase.</string>
+    <string name="empty_library">Tu biblioteca está vacía.</string>
+    <string name="empty_search">La búsqueda estará disponible cuando haya música en tu biblioteca.</string>
+    <string name="empty_settings">Todavía no hay ajustes disponibles.</string>
+</resources>
