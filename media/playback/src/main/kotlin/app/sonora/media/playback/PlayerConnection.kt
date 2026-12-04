@@ -114,6 +114,8 @@ class PlayerConnection(context: Context) {
         if (player.playWhenReady && !stopped) {
             player.pause()
         } else {
+            // Al reintentar se borra el aviso anterior.
+            mutableState.update { it.copy(error = null) }
             if (player.playbackState == Player.STATE_IDLE) player.prepare()
             if (player.playbackState == Player.STATE_ENDED) player.seekToDefaultPosition()
             player.play()
