@@ -32,8 +32,30 @@ jobs:
         env:
           SONORA_KEYSTORE_PASSWORD: ${{ secrets.SONORA_KEYSTORE_PASSWORD }}
         run: ./gradlew testDebugUnitTest assembleDebug --stacktrace
-      - name: Mostrar esquema generado por Room
-        run: grep -rh "CREATE TABLE" core/database/build/generated | sed 's/^ *//' | sort -u
+      - name: Probar contra un servidor Navidrome real
+        env:
+          SONORA_TEST_SERVER: http://127.0.0.1:4533
+          # Contraseña desechable de un contenedor que solo existe durante esta prueba.
+          SONORA_TEST_PASSWORD: ci-solo-pruebas
+          SONORA_TEST_MUSIC: /tmp/sonora-music-test
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
+          mkdir -p "$SONORA_TEST_MUSIC"
+          for f in flac mp3 opus; do
+            ffmpeg -loglevel error -f lavfi -i sine=frequency=440:duration=5 -ar 48000 \
+              -metadata title="Tono $f" -metadata artist=Prueba -metadata album=Formatos "$SONORA_TEST_MUSIC/tono.$f"
+          done
+          ffmpeg -loglevel error -f lavfi -i color=c=gray:s=300x300 -frames:v 1 "$SONORA_TEST_MUSIC/cover.jpg"
+          docker run -d --name navidrome -p 127.0.0.1:4533:4533 -v "$SONORA_TEST_MUSIC:/music:ro" \
+            -e ND_DEVAUTOCREATEADMINPASSWORD="$SONORA_TEST_PASSWORD" -e ND_ENABLEINSIGHTSCOLLECTOR=false \
+            deluan/navidrome:latest
+          for i in $(seq 1 60); do curl -sf http://127.0.0.1:4533/ping && break; sleep 2; done
+          docker logs navidrome 2>&1 | grep -im1 version || true
+          ./gradlew :provider:subsonic:testDebugUnitTest --rerun --stacktrace
+          report=$(ls provider/subsonic/build/test-results/testDebugUnitTest/*NavidromeIntegrationTest.xml)
+          head -2 "$report"
+          grep -q 'skipped="0"' "$report"
+          grep -h "samplingRate" "$report" || true
       - name: Publicar APK en Releases
         env:
           GH_TOKEN: ${{ github.token }}

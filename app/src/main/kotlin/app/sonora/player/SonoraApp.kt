@@ -6,6 +6,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.sonora.media.scanner.Artist
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import app.sonora.media.scanner.RepositoryForm
+import app.sonora.media.scanner.possibleDuplicates
+import app.sonora.provider.subsonic.Invite
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import app.sonora.core.database.TrackEntity
@@ -32,7 +37,12 @@ import app.sonora.core.designsystem.SonoraColors
 private const val PLAYER_ROUTE = "player"
 
 @Composable
-fun SonoraApp(viewModel: LibraryViewModel = viewModel(), playerViewModel: PlayerViewModel = viewModel()) {
+fun SonoraApp(
+    viewModel: LibraryViewModel = viewModel(),
+    playerViewModel: PlayerViewModel = viewModel(),
+    invite: Invite? = null,
+    onInviteUsed: () -> Unit = {},
+) {
     val player = playerViewModel.player
     val playback by player.state.collectAsStateWithLifecycle()
     val play = { tracks: List<TrackEntity>, index: Int -> player.play(tracks, index) }
@@ -45,6 +55,16 @@ fun SonoraApp(viewModel: LibraryViewModel = viewModel(), playerViewModel: Player
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
+    val syncing by viewModel.servers.syncing.collectAsStateWithLifecycle()
+    // Una invitación solo rellena el formulario: nunca conecta ni guarda por sí sola.
+    var pending by remember { mutableStateOf<Invite?>(null) }
+    LaunchedEffect(invite) {
+        if (invite != null) {
+            pending = invite
+            navController.navigate("server/0") { launchSingleTop = true }
+            onInviteUsed()
+        }
+    }
 
     Scaffold(
         bottomBar = {
@@ -96,7 +116,25 @@ fun SonoraApp(viewModel: LibraryViewModel = viewModel(), playerViewModel: Player
             }
             composable(Destination.SEARCH.route) { SearchScreen(library, openAlbum, openArtist, play) }
             composable(Destination.SETTINGS.route) {
-                SettingsScreen(library, scan, addFolder, viewModel::removeFolder, viewModel::rescan)
+                SettingsScreen(library, scan, addFolder, viewModel::removeFolder, viewModel::rescan) {
+                    ServersSection(library, viewModel.servers, syncing) {
+                        pending = null
+                        navController.navigate("server/$it")
+                    }
+                }
+            }
+            composable("server/{id}") { entry ->
+                val id = entry.arguments?.getString("id")?.toLongOrNull() ?: 0L
+                val server = library.servers.firstOrNull { it.id == id }
+                val initial = remember(server?.id, pending) {
+                    val shared = pending
+                    if (server == null && shared != null) {
+                        RepositoryForm(url = shared.url, name = shared.name, owner = shared.owner)
+                    } else {
+                        formFor(server)
+                    }
+                }
+                ServerFormScreen(initial, viewModel.servers) { navController.popBackStack() }
             }
             composable("album/{id}") { entry ->
                 val id = entry.arguments?.getString("id")
@@ -114,7 +152,9 @@ fun SonoraApp(viewModel: LibraryViewModel = viewModel(), playerViewModel: Player
                 PlayerScreen(
                     player,
                     playback,
-                    format = library.track(id)?.let(::technicalInfo),
+                    format = library.track(id)?.let { track ->
+                        listOfNotNull(library.sourceName(track), technicalInfo(track)).joinToString(" · ")
+                    },
                     isFavorite = isFavorite,
                     onFavorite = { if (id != null) viewModel.setFavorite(id, !isFavorite) },
                     onAddToPlaylist = { choosing = true },
@@ -145,6 +185,9 @@ fun SonoraApp(viewModel: LibraryViewModel = viewModel(), playerViewModel: Player
                     )
                     key == HISTORY_KEY -> TrackListScreen(
                         stringResource(R.string.recently_played), library.tracks(library.history), back, play,
+                    )
+                    key == DUPLICATES_KEY -> TrackListScreen(
+                        stringResource(R.string.possible_duplicates), possibleDuplicates(library.index.songs), back, play,
                     )
                     playlist != null -> TrackListScreen(
                         playlist.name, library.tracks(playlist.trackIds), back, play,

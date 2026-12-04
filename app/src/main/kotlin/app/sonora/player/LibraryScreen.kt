@@ -6,6 +6,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyRow
 import app.sonora.media.scanner.AudioFiles
+import app.sonora.media.scanner.folderOf
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -45,6 +46,7 @@ private enum class Tab(@StringRes val label: Int) {
 fun LibraryScreen(state: LibraryUiState, scan: ScanState, onAlbum: (String) -> Unit, onArtist: (Artist) -> Unit, onPlay: (List<TrackEntity>, Int) -> Unit, onList: (String) -> Unit, onCreateList: (String) -> Unit) {
     var format by rememberSaveable { mutableStateOf<String?>(null) }
     var genre by rememberSaveable { mutableStateOf<String?>(null) }
+    var source by rememberSaveable { mutableStateOf<String?>(null) }
     var tab by rememberSaveable { mutableStateOf(Tab.ALBUMS) }
     Column(Modifier.fillMaxSize()) {
         Column(
@@ -83,8 +85,12 @@ fun LibraryScreen(state: LibraryUiState, scan: ScanState, onAlbum: (String) -> U
                 items(state.index.albums, key = { it.id }) { AlbumCard(it, { onAlbum(it.id) }) }
             }
             Tab.SONGS -> {
-                val shown = SongFilter(format, genre).apply(state.index.songs)
+                val shown = SongFilter(format, genre, source).apply(state.index.songs)
+                val local = stringResource(R.string.this_phone)
                 Column {
+                    FilterRow(state.index.songs.map(::sourceOf), source, { key ->
+                        if (key == LOCAL) local else state.servers.firstOrNull { folderOf(it.id) == key }?.name ?: key
+                    }) { source = it }
                     FilterRow(state.index.songs.map { AudioFiles.extension(it.fileName) }, format, { it.uppercase() }) { format = it }
                     FilterRow(state.index.songs.mapNotNull { it.genre }, genre, { it }) { genre = it }
                     LazyColumn(contentPadding = padding, modifier = Modifier.fillMaxSize()) {

@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -49,7 +50,13 @@ class LibraryRepository(context: Context) {
 
     val scanState: StateFlow<ScanState> = state.asStateFlow()
     val folders: Flow<List<FolderEntity>> = dao.observeFolders()
-    val index: Flow<LibraryIndex> = dao.observeTracks()
+    val servers = RepositoryManager(dao, scanner, mutex, scope)
+
+    /** Las canciones de servidores desactivados se ocultan sin borrarse. */
+    val index: Flow<LibraryIndex> = combine(dao.observeTracks(), dao.observeRepositories()) { tracks, repositories ->
+        val hidden = repositories.filter { !it.enabled }.mapTo(mutableSetOf()) { folderOf(it.id) }
+        tracks.filter { it.folderUri !in hidden }
+    }
         .conflate()
         .map { LibraryIndex.from(it) }
         .flowOn(Dispatchers.Default)
@@ -65,6 +72,7 @@ class LibraryRepository(context: Context) {
         // Tras actualizar el esquema se releen las etiquetas.
         scope.launch {
             if (dao.tracks().any { it.modifiedAt == -1L }) mutex.withLock { scanAll() }
+            servers.refresh(dao.observeRepositories().first())
         }
     }
 

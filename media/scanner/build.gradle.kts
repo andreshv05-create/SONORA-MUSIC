@@ -21,5 +21,7 @@ android {
 
 dependencies {
     api(project(":core:database"))
+    api(project(":provider:subsonic"))
+    implementation(project(":core:security"))
     testImplementation(libs.junit)
 }

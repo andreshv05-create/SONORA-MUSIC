@@ -150,7 +150,7 @@ internal class FolderScanner(private val context: Context) {
         }
     }
 
-    private fun saveArt(bytes: ByteArray): String? = runCatching {
+    internal fun saveArt(bytes: ByteArray): String? = runCatching {
         artDirectory.mkdirs()
         val target = File(artDirectory, LibraryIndex.sha1(bytes))
         if (!target.exists() || target.length() != bytes.size.toLong()) target.writeBytes(bytes)

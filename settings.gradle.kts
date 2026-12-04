@@ -14,4 +14,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "SONORA"
-include(":app", ":core:designsystem", ":core:database", ":media:scanner", ":media:playback")
+include(":app", ":core:designsystem", ":core:database", ":media:scanner", ":media:playback", ":provider:subsonic", ":core:security")

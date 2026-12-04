@@ -28,6 +28,7 @@ fun SettingsScreen(
     onAddFolder: () -> Unit,
     onRemoveFolder: (String) -> Unit,
     onRescan: () -> Unit,
+    servers: @Composable () -> Unit,
 ) {
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(SonoraSpacing.lg),
@@ -50,5 +51,6 @@ fun SettingsScreen(
         }
         ScanStatus(scan)
         Text(stringResource(R.string.remove_note), color = SonoraColors.TextSecondary)
+        servers()
     }
 }

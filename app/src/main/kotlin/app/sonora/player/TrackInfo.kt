@@ -14,8 +14,14 @@ fun technicalInfo(track: TrackEntity): String = listOfNotNull(
     track.sizeBytes.takeIf { it > 0 }?.let { String.format(Locale.ROOT, "%.1f MB", it / 1_000_000.0) },
 ).joinToString(" · ")
 
-data class SongFilter(val format: String? = null, val genre: String? = null) {
+/** [source] es el `folderUri` de un servidor, o [LOCAL] para el teléfono. */
+data class SongFilter(val format: String? = null, val genre: String? = null, val source: String? = null) {
     fun apply(songs: List<TrackEntity>): List<TrackEntity> = songs.filter {
-        (format == null || AudioFiles.extension(it.fileName) == format) && (genre == null || it.genre == genre)
+        (format == null || AudioFiles.extension(it.fileName) == format) && (genre == null || it.genre == genre) &&
+            (source == null || sourceOf(it) == source)
     }
 }
+
+const val LOCAL = "local"
+
+fun sourceOf(track: TrackEntity): String = if (track.folderUri.startsWith("repo:")) track.folderUri else LOCAL

@@ -20,6 +20,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -29,9 +30,11 @@ import app.sonora.core.database.TrackEntity
 import app.sonora.core.designsystem.SonoraColors
 import app.sonora.core.designsystem.SonoraSpacing
 import app.sonora.media.scanner.Playlist
+import app.sonora.media.scanner.possibleDuplicates
 
 const val FAVORITES_KEY = "favorites"
 const val HISTORY_KEY = "history"
+const val DUPLICATES_KEY = "duplicates"
 
 @Composable
 fun ListsTab(state: LibraryUiState, onOpen: (String) -> Unit, onCreate: (String) -> Unit) {
@@ -42,6 +45,8 @@ fun ListsTab(state: LibraryUiState, onOpen: (String) -> Unit, onCreate: (String)
     ) {
         ListRow(stringResource(R.string.favorites), state.tracks(state.favorites).size) { onOpen(FAVORITES_KEY) }
         ListRow(stringResource(R.string.recently_played), state.tracks(state.history).size) { onOpen(HISTORY_KEY) }
+        val duplicates = remember(state.index) { possibleDuplicates(state.index.songs).size }
+        if (duplicates > 0) ListRow(stringResource(R.string.possible_duplicates), duplicates) { onOpen(DUPLICATES_KEY) }
         state.playlists.forEach { list ->
             ListRow(list.name, state.tracks(list.trackIds).size) { onOpen(list.id.toString()) }
         }

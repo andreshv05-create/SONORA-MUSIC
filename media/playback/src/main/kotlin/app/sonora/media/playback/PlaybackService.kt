@@ -6,6 +6,10 @@ import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.ResolvingDataSource
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
@@ -34,7 +38,12 @@ class PlaybackService : MediaSessionService() {
                 true,
             )
             .setHandleAudioBecomingNoisy(true)
-            .setWakeMode(C.WAKE_MODE_LOCAL)
+            .setWakeMode(C.WAKE_MODE_NETWORK)
+            .setMediaSourceFactory(
+                DefaultMediaSourceFactory(
+                    ResolvingDataSource.Factory(DefaultDataSource.Factory(this), RepositoryResolver(this)),
+                ).setLoadErrorHandlingPolicy(DefaultLoadErrorHandlingPolicy(RETRIES)),
+            )
             .build()
         val builder = MediaSession.Builder(this, player).setCallback(ResolveUris)
         packageManager.getLaunchIntentForPackage(packageName)?.let {
@@ -55,6 +64,10 @@ class PlaybackService : MediaSessionService() {
         }
         session = null
         super.onDestroy()
+    }
+
+    private companion object {
+        const val RETRIES = 6
     }
 
     /** La dirección del archivo viaja en requestMetadata y se repone aquí. */
