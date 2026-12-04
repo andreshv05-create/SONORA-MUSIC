@@ -33,14 +33,22 @@ def retry(action, attempts=90):
     for attempt in range(attempts):
         try:
             return action()
-        except (urllib.error.URLError, ConnectionError, TimeoutError) as error:
+        except (urllib.error.URLError, ConnectionError, TimeoutError, ValueError) as error:
             if attempt == attempts - 1:
                 raise
             print("esperando:", error, flush=True)
             time.sleep(2)
 
 
-print("Jellyfin", retry(lambda: call("GET", "/System/Info/Public"))["Version"])
+def ready():
+    # Mientras migra su base de datos, Jellyfin contesta con un aviso provisional sin versión.
+    info = call("GET", "/System/Info/Public")
+    if not isinstance(info, dict) or "Version" not in info:
+        raise ConnectionError("arrancando")
+    return info
+
+
+print("Jellyfin", retry(ready)["Version"])
 retry(lambda: call("GET", "/Startup/Configuration"))
 call("POST", "/Startup/Configuration",
      {"UICulture": "en-US", "MetadataCountryCode": "US", "PreferredMetadataLanguage": "en"})
