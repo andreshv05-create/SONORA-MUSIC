@@ -45,9 +45,10 @@ DOCUMENTS = {
 SLOW = {"/lento1.flac": 9_000_000, "/lento2.flac": 9_500_000}
 RESUMED = []
 DOCUMENTS["/lenta"] = ("application/xspf+xml", """<?xml version="1.0"?><playlist version="1" xmlns="http://xspf.org/ns/0/">
-<title>Lista lenta</title><trackList>
-<track><location>/lento1.flac</location><title>Lenta uno</title><license>https://creativecommons.org/publicdomain/zero/1.0/</license></track>
-<track><location>/lento2.flac</location><title>Lenta dos</title><license>https://creativecommons.org/publicdomain/zero/1.0/</license></track>
+<title>Lista lenta</title>
+<license>https://creativecommons.org/publicdomain/zero/1.0/</license><trackList>
+<track><location>/lento1.flac</location><title>Lenta uno</title></track>
+<track><location>/lento2.flac</location><title>Lenta dos</title></track>
 </trackList></playlist>""")
 
 
