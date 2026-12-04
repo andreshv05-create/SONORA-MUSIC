@@ -32,10 +32,12 @@ jobs:
         env:
           SONORA_KEYSTORE_PASSWORD: ${{ secrets.SONORA_KEYSTORE_PASSWORD }}
         run: ./gradlew testDebugUnitTest assembleDebug --stacktrace
-      - name: Probar contra un servidor Navidrome real
+      - name: Probar los adaptadores contra servidores reales
         env:
-          SONORA_TEST_SERVER: http://127.0.0.1:4533
-          # Contraseña desechable de un contenedor que solo existe durante esta prueba.
+          SONORA_TEST_NAVIDROME: http://127.0.0.1:4533
+          SONORA_TEST_JELLYFIN: http://127.0.0.1:8096
+          SONORA_TEST_FEED: http://127.0.0.1:8800/feed.json
+          # Contraseña desechable de contenedores que solo existen durante esta prueba.
           SONORA_TEST_PASSWORD: ci-solo-pruebas
           SONORA_TEST_MUSIC: /tmp/sonora-music-test
         run: |
@@ -46,16 +48,24 @@ jobs:
               -metadata title="Tono $f" -metadata artist=Prueba -metadata album=Formatos "$SONORA_TEST_MUSIC/tono.$f"
           done
           ffmpeg -loglevel error -f lavfi -i color=c=gray:s=300x300 -frames:v 1 "$SONORA_TEST_MUSIC/cover.jpg"
+          python3 tools/make_feed.py "$SONORA_TEST_MUSIC"
+          python3 -m http.server -b 127.0.0.1 -d "$SONORA_TEST_MUSIC" 8800 > /tmp/feed.log 2>&1 &
           docker run -d --name navidrome -p 127.0.0.1:4533:4533 -v "$SONORA_TEST_MUSIC:/music:ro" \
             -e ND_DEVAUTOCREATEADMINPASSWORD="$SONORA_TEST_PASSWORD" -e ND_ENABLEINSIGHTSCOLLECTOR=false \
             deluan/navidrome:latest
+          docker run -d --name jellyfin -p 127.0.0.1:8096:8096 -v "$SONORA_TEST_MUSIC:/music:ro" jellyfin/jellyfin:latest
           for i in $(seq 1 60); do curl -sf http://127.0.0.1:4533/ping && break; sleep 2; done
-          docker logs navidrome 2>&1 | grep -im1 version || true
-          ./gradlew :provider:subsonic:testDebugUnitTest --rerun --stacktrace
-          report=$(ls provider/subsonic/build/test-results/testDebugUnitTest/*NavidromeIntegrationTest.xml)
-          head -2 "$report"
-          grep -q 'skipped="0"' "$report"
-          grep -h "samplingRate" "$report" || true
+          python3 tools/jellyfin_setup.py "$SONORA_TEST_JELLYFIN" || { docker logs jellyfin | tail -80; exit 1; }
+          ./gradlew :repository:subsonic:testDebugUnitTest :repository:jellyfin:testDebugUnitTest \
+            :repository:jsoncatalog:testDebugUnitTest --rerun-tasks --stacktrace
+          for name in subsonic/*NavidromeIntegrationTest jellyfin/*JellyfinIntegrationTest jsoncatalog/*JsonFeedIntegrationTest; do
+            report=$(ls repository/${name%/*}/build/test-results/testDebugUnitTest/${name#*/}.xml)
+            head -2 "$report"
+            grep -q 'skipped="0"' "$report"
+            grep -h "quality\|server=\|capabilities" "$report" || true
+          done
+      - name: Esquema de la base de datos generado
+        run: grep -rho 'CREATE TABLE IF NOT EXISTS `\?[^"]*' core/database/build/generated | head -20 || true
       - name: Publicar APK en Releases
         env:
           GH_TOKEN: ${{ github.token }}

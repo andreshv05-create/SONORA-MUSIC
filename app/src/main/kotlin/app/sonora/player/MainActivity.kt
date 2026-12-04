@@ -11,7 +11,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import app.sonora.core.designsystem.SonoraTheme
-import app.sonora.provider.subsonic.Invite
+import app.sonora.repository.api.Invite
 
 class MainActivity : ComponentActivity() {
     private var invite by mutableStateOf<Invite?>(null)

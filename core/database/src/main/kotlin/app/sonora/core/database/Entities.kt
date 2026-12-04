@@ -35,7 +35,23 @@ data class TrackEntity(
     val genre: String? = null,
     val sampleRate: Int? = null,
     val bitDepth: Int? = null,
+    /** Dato del adaptador para localizar el audio remoto. Sin credenciales. */
+    val locator: String? = null,
+    val bitrate: Int? = null,
+    val downloadable: Boolean = false,
+    val license: String? = null,
 )
+
+/** Copia local autorizada de una pista remota. */
+@Entity(tableName = "downloads")
+data class DownloadEntity(
+    @PrimaryKey val trackId: String,
+    val path: String,
+    val sizeBytes: Long,
+    val downloadedAt: Long,
+)
+
+fun folderOf(repositoryId: Long) = "repo:$repositoryId"
 
 @Entity(tableName = "favorites")
 data class FavoriteEntity(@PrimaryKey val trackId: String, val addedAt: Long)
@@ -77,4 +93,12 @@ data class RepositoryEntity(
     val enabled: Boolean,
     val lastSyncAt: Long?,
     val lastError: String?,
+    val type: String = "subsonic",
+    val priority: Int = 5,
+    /** Ruta local del logotipo ya descargado. */
+    val imagePath: String? = null,
+    /** Nombres de capacidades separados por coma. */
+    val capabilities: String = "",
+    val revision: String? = null,
+    val version: String? = null,
 )

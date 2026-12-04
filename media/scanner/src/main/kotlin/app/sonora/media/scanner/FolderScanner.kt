@@ -9,7 +9,7 @@ import android.net.Uri
 import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document
 import app.sonora.core.database.TrackEntity
-import java.io.File
+import app.sonora.core.database.ArtCache
 import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.ensureActive
 
@@ -26,7 +26,7 @@ internal data class FoundFile(
 
 /** Recorre una carpeta del Storage Access Framework y lee metadatos. */
 internal class FolderScanner(private val context: Context) {
-    private val artDirectory = File(context.filesDir, "art")
+    private val art = ArtCache(context)
 
     private data class Child(val documentId: String, val name: String, val mime: String, val size: Long, val modified: Long)
 
@@ -101,10 +101,10 @@ internal class FolderScanner(private val context: Context) {
         } finally {
             runCatching { retriever.release() }
         }
-        val art = picture?.let(::saveArt) ?: file.folderCover?.let { cover ->
+        val cover = picture?.let(art::save) ?: file.folderCover?.let { image ->
             runCatching {
-                context.contentResolver.openInputStream(cover)?.use { it.readBytes() }
-            }.getOrNull()?.let(::saveArt)
+                context.contentResolver.openInputStream(image)?.use { it.readBytes() }
+            }.getOrNull()?.let(art::save)
         }
         val track = TrackEntity(
             id = file.id,
@@ -123,7 +123,7 @@ internal class FolderScanner(private val context: Context) {
             sizeBytes = file.sizeBytes,
             modifiedAt = file.modifiedAt,
             addedAt = addedAt,
-            artPath = art,
+            artPath = cover,
             genre = tags[MediaMetadataRetriever.METADATA_KEY_GENRE],
             sampleRate = sampleRate(file.uri),
             bitDepth = if (Build.VERSION.SDK_INT >= 31) {
@@ -148,17 +148,6 @@ internal class FolderScanner(private val context: Context) {
         } finally {
             extractor.release()
         }
-    }
-
-    internal fun saveArt(bytes: ByteArray): String? = runCatching {
-        artDirectory.mkdirs()
-        val target = File(artDirectory, LibraryIndex.sha1(bytes))
-        if (!target.exists() || target.length() != bytes.size.toLong()) target.writeBytes(bytes)
-        target.absolutePath
-    }.getOrNull()
-
-    fun deleteUnusedArt(used: Set<String>) {
-        artDirectory.listFiles()?.filter { it.absolutePath !in used }?.forEach { it.delete() }
     }
 
     private companion object {

@@ -19,7 +19,7 @@ android {
         minSdk = 27
         targetSdk = 36
         versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toInt() ?: 1
-        versionName = "0.5.0"
+        versionName = "0.6.0"
     }
     signingConfigs {
         if (keystorePath != null) {
@@ -55,6 +55,11 @@ dependencies {
     implementation(project(":core:designsystem"))
     implementation(project(":media:scanner"))
     implementation(project(":media:playback"))
+    implementation(project(":repository:manager"))
+    // Tipos de repositorio incluidos en la app. Agregar uno nuevo es agregar una línea aquí.
+    implementation(project(":repository:subsonic"))
+    implementation(project(":repository:jellyfin"))
+    implementation(project(":repository:jsoncatalog"))
     implementation(libs.activity.compose)
     implementation(libs.lifecycle.viewmodel.compose)
     implementation(libs.lifecycle.runtime.compose)

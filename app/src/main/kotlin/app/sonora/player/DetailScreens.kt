@@ -37,7 +37,13 @@ private fun BackButton(onBack: () -> Unit) {
 }
 
 @Composable
-fun AlbumScreen(album: Album, onBack: () -> Unit, onPlay: (Int, Boolean) -> Unit) {
+fun AlbumScreen(
+    album: Album,
+    onBack: () -> Unit,
+    downloadable: Int,
+    onDownload: () -> Unit,
+    onPlay: (Int, Boolean) -> Unit,
+) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(SonoraSpacing.lg)) {
         item {
             Column(verticalArrangement = Arrangement.spacedBy(SonoraSpacing.sm)) {
@@ -55,6 +61,9 @@ fun AlbumScreen(album: Album, onBack: () -> Unit, onPlay: (Int, Boolean) -> Unit
                 Row(horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.md)) {
                     Button(onClick = { onPlay(0, false) }) { Text(stringResource(R.string.play)) }
                     OutlinedButton(onClick = { onPlay(0, true) }) { Text(stringResource(R.string.shuffle)) }
+                }
+                if (downloadable > 0) {
+                    OutlinedButton(onClick = onDownload) { Text(stringResource(R.string.download_album, downloadable)) }
                 }
             }
         }

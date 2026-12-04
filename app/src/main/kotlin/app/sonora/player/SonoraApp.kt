@@ -8,9 +8,9 @@ import app.sonora.media.scanner.Artist
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
-import app.sonora.media.scanner.RepositoryForm
+import app.sonora.repository.manager.RepositoryForm
 import app.sonora.media.scanner.possibleDuplicates
-import app.sonora.provider.subsonic.Invite
+import app.sonora.repository.api.Invite
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import app.sonora.core.database.TrackEntity
@@ -61,7 +61,7 @@ fun SonoraApp(
     LaunchedEffect(invite) {
         if (invite != null) {
             pending = invite
-            navController.navigate("server/0") { launchSingleTop = true }
+            navController.navigate("repository/0") { launchSingleTop = true }
             onInviteUsed()
         }
     }
@@ -114,35 +114,44 @@ fun SonoraApp(
                     onCreateList = { viewModel.createPlaylist(it) },
                 )
             }
-            composable(Destination.SEARCH.route) { SearchScreen(library, openAlbum, openArtist, play) }
-            composable(Destination.SETTINGS.route) {
-                SettingsScreen(library, scan, addFolder, viewModel::removeFolder, viewModel::rescan) {
-                    ServersSection(library, viewModel.servers, syncing) {
-                        pending = null
-                        navController.navigate("server/$it")
-                    }
+            composable(Destination.SEARCH.route) {
+                SearchScreen(library, openAlbum, openArtist, play) { navController.navigate("list/$it") }
+            }
+            composable(Destination.REPOSITORIES.route) {
+                RepositoriesScreen(library, viewModel.servers, syncing) {
+                    pending = null
+                    navController.navigate("repository/$it")
                 }
             }
-            composable("server/{id}") { entry ->
+            composable(Destination.SETTINGS.route) {
+                SettingsScreen(library, scan, addFolder, viewModel::removeFolder, viewModel::rescan)
+            }
+            composable("repository/{id}") { entry ->
                 val id = entry.arguments?.getString("id")?.toLongOrNull() ?: 0L
-                val server = library.servers.firstOrNull { it.id == id }
-                val initial = remember(server?.id, pending) {
+                val repository = library.servers.firstOrNull { it.id == id }
+                val initial = remember(repository?.id, pending) {
                     val shared = pending
-                    if (server == null && shared != null) {
-                        RepositoryForm(url = shared.url, name = shared.name, owner = shared.owner)
+                    if (id == 0L && shared != null) {
+                        RepositoryForm(url = shared.url, name = shared.name, owner = shared.owner, type = shared.type)
                     } else {
-                        formFor(server)
+                        formFor(repository)
                     }
                 }
-                ServerFormScreen(initial, viewModel.servers) { navController.popBackStack() }
+                RepositoryFormScreen(initial, viewModel.servers) { navController.popBackStack() }
             }
             composable("album/{id}") { entry ->
                 val id = entry.arguments?.getString("id")
                 val album = library.index.albums.firstOrNull { it.id == id }
                 if (album != null) {
-                    AlbumScreen(album, onBack = { navController.popBackStack() }) { index, shuffle ->
-                        player.play(album.tracks, index, shuffle)
+                    val downloadable = album.tracks.filter {
+                        library.canDownload(it) && it.id !in library.downloaded && it.id !in library.downloading
                     }
+                    AlbumScreen(
+                        album,
+                        onBack = { navController.popBackStack() },
+                        downloadable = downloadable.size,
+                        onDownload = { downloadable.forEach { viewModel.servers.download(it.id) } },
+                    ) { index, shuffle -> player.play(album.tracks, index, shuffle) }
                 }
             }
             composable(PLAYER_ROUTE) {
@@ -158,6 +167,8 @@ fun SonoraApp(
                     isFavorite = isFavorite,
                     onFavorite = { if (id != null) viewModel.setFavorite(id, !isFavorite) },
                     onAddToPlaylist = { choosing = true },
+                    download = library.track(id)?.let { downloadControl(library, it, viewModel.servers) },
+                    license = library.track(id)?.license,
                 ) { navController.popBackStack() }
                 if (choosing && id != null) {
                     AddToPlaylistDialog(

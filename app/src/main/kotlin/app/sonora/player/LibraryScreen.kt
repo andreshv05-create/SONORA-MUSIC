@@ -6,7 +6,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyRow
 import app.sonora.media.scanner.AudioFiles
-import app.sonora.media.scanner.folderOf
+import app.sonora.core.database.folderOf
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -110,7 +110,7 @@ fun LibraryScreen(state: LibraryUiState, scan: ScanState, onAlbum: (String) -> U
 
 /** Solo aparece cuando hay al menos dos valores entre los que elegir. */
 @Composable
-private fun FilterRow(values: List<String>, selected: String?, label: (String) -> String, onSelect: (String?) -> Unit) {
+fun FilterRow(values: List<String>, selected: String?, label: (String) -> String, onSelect: (String?) -> Unit) {
     val options = values.filter { it.isNotBlank() }.distinct().sorted()
     if (options.size < 2 && selected == null) return
     LazyRow(

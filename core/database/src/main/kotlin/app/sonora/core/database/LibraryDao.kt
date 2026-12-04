@@ -95,4 +95,28 @@ interface LibraryDao {
 
     @Query("DELETE FROM repositories WHERE id = :id")
     suspend fun deleteRepository(id: Long)
+
+    @Query("SELECT * FROM repositories")
+    suspend fun repositories(): List<RepositoryEntity>
+
+    @Query("SELECT * FROM tracks WHERE folderUri = :folderUri")
+    suspend fun tracksOfFolder(folderUri: String): List<TrackEntity>
+
+    @Query("SELECT * FROM tracks WHERE id = :id")
+    fun trackBlocking(id: String): TrackEntity?
+
+    @Query("SELECT * FROM downloads")
+    fun observeDownloads(): Flow<List<DownloadEntity>>
+
+    @Query("SELECT * FROM downloads")
+    suspend fun downloads(): List<DownloadEntity>
+
+    @Query("SELECT * FROM downloads WHERE trackId = :trackId")
+    fun downloadBlocking(trackId: String): DownloadEntity?
+
+    @Upsert
+    suspend fun upsertDownload(download: DownloadEntity)
+
+    @Query("DELETE FROM downloads WHERE trackId = :trackId")
+    suspend fun deleteDownload(trackId: String)
 }

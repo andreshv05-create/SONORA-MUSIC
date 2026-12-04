@@ -33,6 +33,11 @@ import androidx.compose.ui.unit.dp
 import app.sonora.core.designsystem.SonoraColors
 import app.sonora.core.designsystem.SonoraSpacing
 import app.sonora.media.scanner.Artist
+import app.sonora.media.scanner.AudioFiles
+import app.sonora.media.scanner.LibraryIndex
+import app.sonora.media.scanner.mergeCopies
+import app.sonora.core.database.folderOf
+import androidx.compose.material3.FilterChip
 
 @Composable
 fun SearchScreen(
@@ -40,9 +45,28 @@ fun SearchScreen(
     onAlbum: (String) -> Unit,
     onArtist: (Artist) -> Unit,
     onPlay: (List<TrackEntity>, Int) -> Unit,
+    onList: (Long) -> Unit,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
+    var format by rememberSaveable { mutableStateOf<String?>(null) }
+    var genre by rememberSaveable { mutableStateOf<String?>(null) }
+    var source by rememberSaveable { mutableStateOf<String?>(null) }
+    var sort by rememberSaveable { mutableStateOf(SongSort.RELEVANCE) }
     val results = remember(query, state.index) { state.index.search(query) }
+    val playlists = remember(query, state.playlists) {
+        val text = LibraryIndex.normalize(query)
+        if (text.isEmpty()) emptyList() else state.playlists.filter { text in LibraryIndex.normalize(it.name) }
+    }
+    // Copias de una misma canción: se muestra la del teléfono y, si no hay, la de mayor prioridad.
+    val songs = remember(results, format, genre, source, sort, state.servers) {
+        val filtered = SongFilter(format, genre, source).apply(results.songs)
+        sortSongs(mergeCopies(filtered) { state.repositoryOf(it)?.priority ?: 0 }.map { it.track }, sort)
+    }
+    val copies = remember(results, format, genre, source, state.servers) {
+        mergeCopies(SongFilter(format, genre, source).apply(results.songs)) { state.repositoryOf(it)?.priority ?: 0 }
+            .associate { it.track.id to it.alternatives }
+    }
+    val local = stringResource(R.string.this_phone)
     Column(Modifier.fillMaxSize()) {
         Column(Modifier.padding(SonoraSpacing.lg), verticalArrangement = Arrangement.spacedBy(SonoraSpacing.md)) {
             ScreenTitle(stringResource(R.string.nav_search))
@@ -55,7 +79,9 @@ fun SearchScreen(
                 modifier = Modifier.fillMaxWidth(),
             )
             if (query.isNotBlank()) ExternalSearchRow(query)
-            if (query.isNotBlank() && results.songs.isEmpty() && results.albums.isEmpty() && results.artists.isEmpty()) {
+            if (query.isNotBlank() && results.songs.isEmpty() && results.albums.isEmpty() && results.artists.isEmpty() &&
+                playlists.isEmpty()
+            ) {
                 Text(stringResource(R.string.no_results), color = SonoraColors.TextSecondary)
             }
         }
@@ -80,14 +106,56 @@ fun SearchScreen(
                     }
                 }
             }
+            if (playlists.isNotEmpty()) {
+                item { SectionLabel(stringResource(R.string.tab_lists)) }
+                items(playlists, key = { "list-" + it.id }) { playlist ->
+                    Text(
+                        playlist.name,
+                        Modifier.fillMaxWidth().clickable { onList(playlist.id) }.padding(vertical = SonoraSpacing.md),
+                    )
+                }
+            }
             if (results.songs.isNotEmpty()) {
                 item { SectionLabel(stringResource(R.string.tab_songs)) }
-                itemsIndexed(results.songs, key = { _, track -> "song-" + track.id }) { position, track ->
-                    TrackRow(track, showArt = true, onClick = { onPlay(results.songs, position) })
+                item {
+                    Column {
+                        FilterRow(results.songs.map(::sourceOf), source, { key ->
+                            if (key == LOCAL) local else state.servers.firstOrNull { folderOf(it.id) == key }?.name ?: key
+                        }) { source = it }
+                        FilterRow(results.songs.map { AudioFiles.extension(it.fileName) }, format, { it.uppercase() }) { format = it }
+                        FilterRow(results.songs.mapNotNull { it.genre }, genre, { it }) { genre = it }
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.sm)) {
+                            items(SongSort.entries.toList()) { option ->
+                                FilterChip(
+                                    selected = sort == option,
+                                    onClick = { sort = option },
+                                    label = { Text(stringResource(sortLabel(option))) },
+                                    shape = CircleShape,
+                                )
+                            }
+                        }
+                    }
+                }
+                itemsIndexed(songs, key = { _, track -> "song-" + track.id }) { position, track ->
+                    val extra = copies[track.id] ?: 0
+                    val detail = listOfNotNull(
+                        state.sourceName(track),
+                        if (extra > 0) stringResource(R.string.more_sources, extra) else null,
+                    ).joinToString(" · ").ifEmpty { null }
+                    TrackRow(track, showArt = true, onClick = { onPlay(songs, position) }, detail = detail)
                 }
             }
         }
     }
+}
+
+private fun sortLabel(sort: SongSort): Int = when (sort) {
+    SongSort.RELEVANCE -> R.string.sort_relevance
+    SongSort.TITLE -> R.string.sort_title
+    SongSort.ARTIST -> R.string.sort_artist
+    SongSort.ALBUM -> R.string.sort_album
+    SongSort.YEAR -> R.string.sort_year
+    SongSort.RECENT -> R.string.sort_recent
 }
 
 @Composable

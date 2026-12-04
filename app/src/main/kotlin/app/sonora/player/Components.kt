@@ -112,7 +112,13 @@ fun AlbumCard(album: Album, onClick: () -> Unit, modifier: Modifier = Modifier) 
 }
 
 @Composable
-fun TrackRow(track: TrackEntity, showArt: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun TrackRow(
+    track: TrackEntity,
+    showArt: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    detail: String? = null,
+) {
     Row(
         modifier = modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = SonoraSpacing.sm),
         horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.md),
@@ -130,7 +136,7 @@ fun TrackRow(track: TrackEntity, showArt: Boolean, onClick: () -> Unit, modifier
         Column(Modifier.weight(1f)) {
             Text(track.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
-                text = listOfNotNull(track.artist, AudioFiles.extension(track.fileName).uppercase()).joinToString(" · "),
+                text = listOfNotNull(track.artist, AudioFiles.extension(track.fileName).uppercase(), detail).joinToString(" · "),
                 style = MaterialTheme.typography.bodyMedium,
                 color = SonoraColors.TextSecondary,
                 maxLines = 1,

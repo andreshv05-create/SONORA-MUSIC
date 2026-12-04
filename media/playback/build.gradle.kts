@@ -21,8 +21,7 @@ android {
 
 dependencies {
     api(project(":core:database"))
-    implementation(project(":provider:subsonic"))
-    implementation(project(":core:security"))
+    implementation(project(":repository:manager"))
     implementation(libs.media3.exoplayer)
     implementation(libs.media3.session)
 }

@@ -133,6 +133,8 @@ fun PlayerScreen(
     isFavorite: Boolean,
     onFavorite: () -> Unit,
     onAddToPlaylist: () -> Unit,
+    download: DownloadControl?,
+    license: String?,
     onClose: () -> Unit,
 ) {
     var showQueue by rememberSaveable { mutableStateOf(false) }
@@ -178,7 +180,20 @@ fun PlayerScreen(
         Text(item.title, style = MaterialTheme.typography.headlineSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
         Text(item.artist ?: stringResource(R.string.unknown_artist), color = SonoraColors.TextSecondary)
         format?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = SonoraColors.TextSecondary) }
+        license?.let {
+            Text(
+                stringResource(R.string.license, it),
+                style = MaterialTheme.typography.labelMedium,
+                color = SonoraColors.TextSecondary,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
         state.error?.let { Text(problemText(it), color = SonoraColors.Error) }
+        download?.let {
+            if (it.failed) Text(stringResource(R.string.download_failed), color = SonoraColors.Error)
+            TextButton(onClick = it.onClick) { Text(stringResource(it.label)) }
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.sm)) {
             TextButton(onClick = onFavorite) {
                 Text(stringResource(if (isFavorite) R.string.remove_favorite else R.string.add_favorite))

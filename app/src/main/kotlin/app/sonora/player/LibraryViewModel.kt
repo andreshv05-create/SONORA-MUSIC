@@ -6,7 +6,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.sonora.core.database.FolderEntity
 import app.sonora.core.database.RepositoryEntity
-import app.sonora.media.scanner.folderOf
+import app.sonora.core.database.folderOf
 import app.sonora.core.database.TrackEntity
 import app.sonora.media.scanner.Playlist
 import app.sonora.media.scanner.LibraryIndex
@@ -23,6 +23,9 @@ data class LibraryUiState(
     val history: List<String> = emptyList(),
     val playlists: List<Playlist> = emptyList(),
     val servers: List<RepositoryEntity> = emptyList(),
+    val downloaded: Set<String> = emptySet(),
+    val downloading: Set<String> = emptySet(),
+    val downloadFailed: Set<String> = emptySet(),
 ) {
     private val byId by lazy { index.songs.associateBy { it.id } }
 
@@ -31,11 +34,23 @@ data class LibraryUiState(
     /** Nombre del servidor de una pista; null si está en este teléfono. */
     fun sourceName(track: TrackEntity): String? = servers.firstOrNull { folderOf(it.id) == track.folderUri }?.name
 
+    fun repositoryOf(track: TrackEntity): RepositoryEntity? =
+        servers.firstOrNull { folderOf(it.id) == track.folderUri }
+
+    /** Solo si lo permiten el repositorio (para este usuario) y la propia pista. */
+    fun canDownload(track: TrackEntity): Boolean = track.downloadable &&
+        repositoryOf(track)?.capabilities?.split(',')?.contains("DOWNLOAD") == true
+
     fun tracks(ids: List<String>): List<TrackEntity> = ids.mapNotNull { byId[it] }
 }
 
 class LibraryViewModel(application: Application) : AndroidViewModel(application) {
     private val repository = (application as SonoraApplication).library
+    val servers = (application as SonoraApplication).repositories
+
+    init {
+        servers.refresh()
+    }
 
     val state: StateFlow<LibraryUiState> = combine(
         combine(
@@ -47,12 +62,18 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         ) { index, folders, favorites, history, playlists ->
             LibraryUiState(false, index, folders, favorites, history.distinct(), playlists)
         },
-        repository.servers.repositories,
-    ) { library, servers ->
-        library.copy(servers = servers)
+        servers.repositories,
+        servers.downloads,
+        servers.downloadStates,
+    ) { library, repositories, downloads, states ->
+        val done = downloads.mapTo(HashSet()) { it.trackId }
+        library.copy(
+            servers = repositories,
+            downloaded = done,
+            downloading = states.running - done,
+            downloadFailed = states.failed - done,
+        )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LibraryUiState())
-
-    val servers = repository.servers
 
     val scanState = repository.scanState
 

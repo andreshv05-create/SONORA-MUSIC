@@ -32,7 +32,7 @@ data class LibraryIndex(
         return LibraryIndex(
             albums = albums.filter { matches(it.title, it.artist) },
             artists = artists.filter { matches(it.name) },
-            songs = songs.filter { matches(it.title, it.artist, it.album) },
+            songs = songs.filter { matches(it.title, it.artist, it.album, it.genre) },
         )
     }
 

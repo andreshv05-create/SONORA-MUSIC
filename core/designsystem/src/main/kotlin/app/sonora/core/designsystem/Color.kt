@@ -14,4 +14,5 @@ object SonoraColors {
     val Accent = Color(0xFFFFFFFF)
     val OnAccent = Color(0xFF000000)
     val Error = Color(0xFFFF6B6B)
+    val Success = Color(0xFF4ADE80)
 }

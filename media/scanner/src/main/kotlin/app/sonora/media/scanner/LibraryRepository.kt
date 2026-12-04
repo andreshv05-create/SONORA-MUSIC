@@ -4,12 +4,15 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.DocumentsContract
+import app.sonora.core.database.ArtCache
 import app.sonora.core.database.FavoriteEntity
 import app.sonora.core.database.FolderEntity
 import app.sonora.core.database.PlaylistEntity
 import app.sonora.core.database.PlaylistEntryEntity
 import app.sonora.core.database.SonoraDatabase
 import app.sonora.core.database.TrackEntity
+import app.sonora.core.database.folderOf
+import app.sonora.core.database.libraryMutex
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -20,11 +23,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 data class Playlist(val id: Long, val name: String, val trackIds: List<String>)
@@ -45,13 +46,12 @@ class LibraryRepository(context: Context) {
     private val dao = SonoraDatabase.get(appContext).libraryDao()
     private val scanner = FolderScanner(appContext)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val mutex = Mutex()
+    private val mutex = libraryMutex
+    private val art = ArtCache(appContext)
     private val state = MutableStateFlow(ScanState())
 
     val scanState: StateFlow<ScanState> = state.asStateFlow()
     val folders: Flow<List<FolderEntity>> = dao.observeFolders()
-    val servers = RepositoryManager(dao, scanner, mutex, scope)
-
     /** Las canciones de servidores desactivados se ocultan sin borrarse. */
     val index: Flow<LibraryIndex> = combine(dao.observeTracks(), dao.observeRepositories()) { tracks, repositories ->
         val hidden = repositories.filter { !it.enabled }.mapTo(mutableSetOf()) { folderOf(it.id) }
@@ -72,7 +72,6 @@ class LibraryRepository(context: Context) {
         // Tras actualizar el esquema se releen las etiquetas.
         scope.launch {
             if (dao.tracks().any { it.modifiedAt == -1L }) mutex.withLock { scanAll() }
-            servers.refresh(dao.observeRepositories().first())
         }
     }
 
@@ -183,7 +182,7 @@ class LibraryRepository(context: Context) {
                     failed += folder.name
                 }
             }
-            scanner.deleteUnusedArt(dao.tracks().mapNotNullTo(mutableSetOf()) { it.artPath })
+            art.clean(dao)
         } finally {
             state.value = ScanState(failedFolders = failed, unreadableFiles = unreadable)
         }

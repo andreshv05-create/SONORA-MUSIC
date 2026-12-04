@@ -18,6 +18,14 @@ class TrackInfoTest {
     }
 
     @Test
+    fun sortsByTitleAndYear() {
+        val a = flac.copy(title = "Árbol", year = 1990)
+        val b = mp3.copy(title = "Zeta", year = 2020)
+        assertEquals(listOf(a, b), sortSongs(listOf(b, a), SongSort.TITLE))
+        assertEquals(listOf(b, a), sortSongs(listOf(a, b), SongSort.YEAR))
+    }
+
+    @Test
     fun filtersCombine() {
         val songs = listOf(flac, mp3)
         assertEquals(songs, SongFilter().apply(songs))

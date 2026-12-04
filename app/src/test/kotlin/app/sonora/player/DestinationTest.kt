@@ -5,9 +5,9 @@ import org.junit.Test
 
 class DestinationTest {
     @Test
-    fun bottomBarHasFourSectionsInOrder() {
+    fun bottomBarHasFiveSectionsInOrder() {
         assertEquals(
-            listOf("home", "library", "search", "settings"),
+            listOf("home", "library", "search", "repositories", "settings"),
             Destination.entries.map { it.route },
         )
     }

@@ -12,8 +12,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
     entities = [
         FolderEntity::class, TrackEntity::class, FavoriteEntity::class, HistoryEntity::class,
         PlaylistEntity::class, PlaylistEntryEntity::class, RepositoryEntity::class,
+        DownloadEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = false,
 )
 abstract class SonoraDatabase : RoomDatabase() {
@@ -26,9 +27,29 @@ abstract class SonoraDatabase : RoomDatabase() {
         /** Una sola instancia para la interfaz y el servicio de reproducción. */
         fun get(context: Context): SonoraDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, SonoraDatabase::class.java, "sonora.db")
-                .addMigrations(MIGRATION_1_2)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                 .build()
                 .also { instance = it }
+        }
+
+        private val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                listOf(
+                    "ALTER TABLE tracks ADD COLUMN locator TEXT",
+                    "ALTER TABLE tracks ADD COLUMN bitrate INTEGER",
+                    "ALTER TABLE tracks ADD COLUMN downloadable INTEGER NOT NULL DEFAULT 0",
+                    "ALTER TABLE tracks ADD COLUMN license TEXT",
+                    "ALTER TABLE repositories ADD COLUMN type TEXT NOT NULL DEFAULT 'subsonic'",
+                    "ALTER TABLE repositories ADD COLUMN priority INTEGER NOT NULL DEFAULT 5",
+                    "ALTER TABLE repositories ADD COLUMN imagePath TEXT",
+                    "ALTER TABLE repositories ADD COLUMN capabilities TEXT NOT NULL DEFAULT ''",
+                    "ALTER TABLE repositories ADD COLUMN revision TEXT",
+                    "ALTER TABLE repositories ADD COLUMN version TEXT",
+                    "CREATE TABLE IF NOT EXISTS `downloads` (`trackId` TEXT NOT NULL, `path` TEXT NOT NULL, `sizeBytes` INTEGER NOT NULL, `downloadedAt` INTEGER NOT NULL, PRIMARY KEY(`trackId`))",
+                    // Fuerza una sincronización completa para llenar las columnas nuevas.
+                    "UPDATE repositories SET lastSyncAt = NULL",
+                ).forEach(db::execSQL)
+            }
         }
 
         private val MIGRATION_1_2 = object : Migration(1, 2) {
