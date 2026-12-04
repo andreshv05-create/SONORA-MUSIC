@@ -198,4 +198,24 @@
     <string name="select_all">Elegir todas</string>
     <string name="download_selected">Descargar (%1$d)</string>
     <string name="nothing_to_download">No queda nada por descargar de esta fuente, o la fuente no autoriza descargas.</string>
+    <string name="file_repositories">Repositorios de archivos</string>
+    <string name="file_repositories_note">GitHub, GitLab o cualquier dirección. Los archivos se guardan tal cual; SONORA no los instala ni los ejecuta.</string>
+    <string name="file_url">Dirección del repositorio o archivo</string>
+    <string name="file_token">Token o usuario:contraseña (opcional)</string>
+    <string name="file_allow_http">Permitir HTTP sin cifrar en esta dirección</string>
+    <string name="file_analyze">Analizar</string>
+    <string name="file_analyzing">Analizando…</string>
+    <string name="file_counts">Archivos: %1$d · descargados: %2$d · excluidos: %3$d</string>
+    <string name="file_download_all">Descargar todo (%1$d)</string>
+    <string name="file_export">Exportar a una carpeta</string>
+    <string name="file_history">Historial</string>
+    <string name="file_delete">Quitar y borrar sus archivos</string>
+    <string name="file_available">Disponible</string>
+    <string name="file_excluded">Excluido: sirve para obtener música protegida</string>
+    <string name="file_verified">Hash comprobado</string>
+    <string name="file_bad_hash">El contenido no coincide con su hash; no se guardó.</string>
+    <string name="file_has_code">Contiene código: se guarda, no se ejecuta</string>
+    <string name="file_extract">Extraer ZIP</string>
+    <string name="file_extracted">Extraídos: %1$d · excluidos: %2$d</string>
+    <string name="file_exported">Archivos exportados: %1$d</string>
 </resources>

@@ -5,10 +5,12 @@ Uso: SONORA_TEST_TOKEN=... python3 tools/test_server.py CARPETA PUERTO
 La carpeta debe tener tono.{flac,mp3,opus}, cover.jpg y feed.json (tools/make_feed.py). Solo para pruebas.
 """
 import functools
+import io
 import http.server
 import json
 import os
 import sys
+import zipfile
 import time
 
 TOKEN = os.environ.get("SONORA_TEST_TOKEN", "")
@@ -52,6 +54,19 @@ DOCUMENTS["/lenta"] = ("application/xspf+xml", """<?xml version="1.0"?><playlist
 </trackList></playlist>""")
 
 
+# Repositorio de archivos: un tipo desconocido, un ZIP, uno que no existe y uno que debe excluirse.
+_zip = io.BytesIO()
+with zipfile.ZipFile(_zip, "w") as archive:
+    archive.writestr("a.txt", "hola")
+    archive.writestr("dentro/b.py", "print(1)")
+ZIP_BYTES = _zip.getvalue()
+FILES = {"/extra/raro.xyz": b"formato desconocido", "/extra/paquete.zip": ZIP_BYTES, "/extra/tidal.sflx": b"no"}
+DOCUMENTS["/archivos.json"] = ("application/json", json.dumps({"name": "Archivos de prueba", "items": [
+    {"id": "raro", "file": "extra/raro.xyz"}, {"id": "paquete", "file": "extra/paquete.zip"},
+    {"id": "falta", "file": "extra/falta.bin"},
+    {"id": "tidal-web", "description": "Download from Tidal", "file": "extra/tidal.sflx"}]}))
+
+
 class Handler(http.server.SimpleHTTPRequestHandler):
     def send(self, status, body=b"", kind="application/json", location=None):
         self.send_response(status)
@@ -88,7 +103,9 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
     def do_GET(self):
         path = self.path.split("?")[0]
-        if path in SLOW:
+        if path in FILES:
+            self.send(200, FILES[path], "application/octet-stream")
+        elif path in SLOW:
             self.slow(path)
         elif path == "/lento-estado":
             self.send(200, json.dumps(RESUMED).encode())

@@ -292,6 +292,43 @@ def download_queue():
     time.sleep(2)
 
 
+def file_repository():
+    tap(any_case("Sources"))
+    scroll_top()
+    tap(text("Repository files", scroll=True))
+    tap(text("Repository or file address"))
+    shell("input text http://10.0.2.2:8800/archivos.json")
+    shell("input keyevent 111")
+    label = text("Allow plain HTTP for this address", scroll=True)
+    switch = min(
+        (n for n in nodes() if n.get("checkable") == "true"),
+        key=lambda n: abs(middle(n)[1] - label[1]),
+    )
+    tap(middle(switch))
+    tap(text("Analyze files", scroll=True))
+    text("Files: 5 · downloaded: 0 · excluded: 1", scroll=True, wait=60)
+    tap(text("Download everything (4)", scroll=True))
+    scroll_top()
+    text("Files: 5 · downloaded: 3 · excluded: 1", wait=90)
+    containing("Retry failed", scroll=True)
+    screenshot("archivos")
+    tap(text("Extract ZIP", scroll=True))
+    time.sleep(3)
+    scroll_top()
+    containing("Extracted: 2", scroll=True)
+    root = "files/file-repositories"
+    listing = shell(f"run-as {APP} find {root} -type f")
+    for expected in ("archivos/archivos.json", "archivos/extra/raro.xyz", "archivos/extra/paquete.zip",
+                     "extraidos/extra/paquete.zip/dentro/b.py"):
+        assert expected in listing, f"Falta {expected}: {listing}"
+    assert "tidal" not in listing, "Se descargó un archivo excluido"
+    alive()
+    scroll_top()
+    tap(text("Back", scroll=True))
+    tap(text("Back", scroll=True))
+    time.sleep(2)
+
+
 def main(old_apk, new_apk):
     shell("settings put secure show_ime_with_hard_keyboard 0", check=False)
 
@@ -431,6 +468,9 @@ def main(old_apk, new_apk):
 
     step("descarga por lotes con pausa y reanudación")
     download_queue()
+
+    step("repositorio de archivos: cualquier tipo, ZIP, fallos y exclusión")
+    file_repository()
 
     step("índice de repositorios")
     analyze("http://10.0.2.2:8800/indice")

@@ -179,6 +179,7 @@ fun RepositoriesScreen(
     onEdit: (Long) -> Unit,
     onDownloads: () -> Unit,
     onSelect: (Long) -> Unit,
+    onFiles: () -> Unit,
 ) {
     var deleting by remember { mutableStateOf<RepositoryEntity?>(null) }
     var details by remember { mutableStateOf<RepositoryEntity?>(null) }
@@ -250,6 +251,11 @@ fun RepositoriesScreen(
         item {
             OutlinedButton(onClick = onDownloads, modifier = Modifier.fillMaxWidth()) {
                 Text(stringResource(R.string.downloads_button, state.downloaded.size, state.downloading.size))
+            }
+        }
+        item {
+            OutlinedButton(onClick = onFiles, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(R.string.file_repositories))
             }
         }
         items(state.servers, key = { it.id }) { repository ->

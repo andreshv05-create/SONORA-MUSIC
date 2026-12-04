@@ -88,7 +88,9 @@ class HttpClient(
                 val headers = if (UrlPolicy.sameOrigin(current.url, next)) {
                     current.headers
                 } else {
-                    current.headers.filterKeys { !it.equals("Authorization", ignoreCase = true) }
+                    current.headers.filterKeys {
+                        !it.equals("Authorization", ignoreCase = true) && !it.equals("PRIVATE-TOKEN", ignoreCase = true)
+                    }
                 }
                 current = HttpRequest(next, headers = headers)
             } else {

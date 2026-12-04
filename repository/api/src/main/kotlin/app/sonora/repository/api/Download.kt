@@ -20,6 +20,8 @@ fun HttpClient.transfer(
     redirect: ((from: String, to: String) -> String)?,
     maxBytes: Long,
     freeSpace: () -> Long,
+    /** Fuera del audio cualquier tipo de contenido es válido. */
+    anyType: Boolean = false,
     progress: (bytes: Long, total: Long, validator: String?) -> Boolean,
 ): Boolean {
     var offset = if (validator != null) partial.length() else 0L
@@ -43,7 +45,7 @@ fun HttpClient.transfer(
     response.use {
         val type = response.headers["content-type"].orEmpty().substringBefore(';').trim().lowercase()
         // Un error devuelto como página o JSON no se guarda como si fuera música.
-        if (type.startsWith("text/") || type.endsWith("json") || type.endsWith("xml")) {
+        if (!anyType && (type.startsWith("text/") || type.endsWith("json") || type.endsWith("xml"))) {
             throw SourceException(Problem.SERVER_ERROR)
         }
         val length = response.headers["content-length"]?.toLongOrNull() ?: -1
@@ -78,7 +80,7 @@ fun HttpClient.transfer(
                 if (!progress(bytes, total, next)) return false
             }
         }
-        if (bytes == 0L || (total >= 0 && bytes != total)) throw SourceException(Problem.UNREACHABLE)
+        if ((bytes == 0L && total != 0L) || (total >= 0 && bytes != total)) throw SourceException(Problem.UNREACHABLE)
         return true
     }
 }

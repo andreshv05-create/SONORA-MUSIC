@@ -131,6 +131,7 @@ fun SonoraApp(
                     },
                     onDownloads = { navController.navigate("downloads") },
                     onSelect = { navController.navigate("select/$it") },
+                    onFiles = { navController.navigate("files") },
                 )
             }
             composable(Destination.SETTINGS.route) {
@@ -229,6 +230,7 @@ fun SonoraApp(
                     )
                 }
             }
+            composable("files") { FileReposScreen { navController.popBackStack() } }
             composable("downloads") {
                 DownloadsScreen(library, viewModel.servers) { navController.popBackStack() }
             }
