@@ -286,6 +286,10 @@ def download_queue():
     containing("Completed downloads", scroll=True)
     screenshot("cola-completada")
     alive()
+    # Salir del administrador: la pestaña Fuentes recuerda la pantalla abierta.
+    scroll_top()
+    tap(text("Back", scroll=True))
+    time.sleep(2)
 
 
 def main(old_apk, new_apk):

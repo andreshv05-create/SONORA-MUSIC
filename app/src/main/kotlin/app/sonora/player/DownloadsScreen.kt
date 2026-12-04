@@ -252,7 +252,8 @@ private fun audioDetails(file: File, durationMs: Long?): String? = runCatching {
         val average = durationMs?.takeIf { it > 0 }?.let { "≈ ${file.length() * 8 / it} kbps" }
         listOfNotNull(
             file.extension.uppercase(),
-            format.getString(MediaFormat.KEY_MIME)?.removePrefix("audio/"),
+            // Para FLAC y WAV Android informa el audio ya decodificado ("raw"), que no es el códec del archivo.
+            format.getString(MediaFormat.KEY_MIME)?.removePrefix("audio/")?.takeIf { it != "raw" },
             number(MediaFormat.KEY_SAMPLE_RATE)?.let { String.format(Locale.ROOT, "%.1f kHz", it / 1000.0) },
             number(MediaFormat.KEY_CHANNEL_COUNT)?.let { "$it ch" },
             reported ?: average,
