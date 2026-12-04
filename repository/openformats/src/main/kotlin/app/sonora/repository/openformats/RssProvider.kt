@@ -32,6 +32,8 @@ class RssProvider : PlaylistProvider() {
             val mime = enclosure.getAttribute("type")
             val size = enclosure.getAttribute("length").toLongOrNull()?.takeIf { it > 0 }
             val guid = item.value("guid", 2000)
+            // Módulo creativeCommons de RSS: la de la entrada manda sobre la del canal.
+            val license = item.value("creativeCommons:license", 300) ?: channel.value("creativeCommons:license", 300)
             val name = item.value("title")
             val artist = item.value("itunes:author") ?: author
             val duration = seconds(item.value("itunes:duration"))?.times(1000)
@@ -45,6 +47,7 @@ class RssProvider : PlaylistProvider() {
                     albumId = title,
                     durationMs = duration,
                     artworkRef = picture,
+                    license = license,
                     locator = url,
                 )
             }

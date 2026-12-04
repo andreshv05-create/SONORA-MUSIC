@@ -182,10 +182,12 @@ open class ManifestSource(
             artworkRef = safe(base, string("cover", 2000)),
             locator = url,
             license = license,
-            // Descargar exige permiso explícito del publicador y una licencia declarada.
-            downloadable = raw("download") == true && license != null,
+            downloadable = mayDownload(raw("download"), license),
         )
     }
+
+    /** Descargar exige permiso explícito del publicador y una licencia declarada. */
+    internal open fun mayDownload(declared: Any?, license: String?): Boolean = declared == true && license != null
 
     override fun artwork(ref: String): ByteArray = picture(ref)
 

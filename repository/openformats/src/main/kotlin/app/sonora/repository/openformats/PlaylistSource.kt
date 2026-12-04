@@ -1,5 +1,7 @@
 package app.sonora.repository.openformats
 
+import app.sonora.repository.api.DownloadSource
+import app.sonora.repository.api.Licenses
 import app.sonora.repository.api.ArtworkSource
 import app.sonora.repository.api.AuthMethod
 import app.sonora.repository.api.Capability
@@ -24,15 +26,15 @@ class Parsed(val info: SourceInfo, val entries: List<Entry>)
 class Entry(val url: String, val image: String?, val track: (url: String, image: String?) -> RemoteTrack)
 
 /**
- * Fuente formada por un solo documento. Estos formatos no declaran permiso de descarga,
- * así que solo ofrecen reproducir.
+ * Fuente formada por un solo documento. Solo permite descargar las pistas para las que el documento
+ * declara una licencia que autorice copiarlas.
  */
 class PlaylistSource(
     config: SourceConfig,
     http: HttpClient,
     private val parse: (Probe) -> Parsed,
     resolve: Resolver = http.resolve,
-) : DocumentContext(config, http, resolve), CatalogSource, ArtworkSource, StreamingSource {
+) : DocumentContext(config, http, resolve), CatalogSource, ArtworkSource, StreamingSource, DownloadSource {
 
     private fun read(): Pair<String, Parsed> {
         val probe = document(config.url)
@@ -44,14 +46,16 @@ class PlaylistSource(
         return parsed.info.copy(imageUrl = safe(base, parsed.info.imageUrl))
     }
 
-    override fun capabilities(): Set<Capability> = implemented()
+    override fun capabilities(): Set<Capability> =
+        if (catalog(null).tracks.any { it.downloadable }) implemented() else implemented() - Capability.DOWNLOAD
 
     override fun catalog(page: String?): TrackPage {
         val (base, parsed) = read()
         return TrackPage(
             parsed.entries.take(MAX_ENTRIES).mapNotNull { entry ->
                 val url = safe(base, entry.url) ?: return@mapNotNull null
-                entry.track(url, safe(base, entry.image))
+                val track = entry.track(url, safe(base, entry.image))
+                track.copy(downloadable = Licenses.allowsCopy(track.license))
             },
         )
     }
@@ -59,6 +63,8 @@ class PlaylistSource(
     override fun artwork(ref: String): ByteArray = picture(ref)
 
     override fun stream(track: TrackRef) = media(track.locator)
+
+    override fun download(track: TrackRef) = stream(track)
 
     private companion object {
         const val MAX_ENTRIES = 5_000

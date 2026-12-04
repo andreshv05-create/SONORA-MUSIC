@@ -168,6 +168,6 @@
     <string name="index_label">Index</string>
     <string name="rejected_audio_unavailable">The catalog was read, but none of the first songs delivers audio.</string>
     <string name="info_missing">Not found: %1$s</string>
-    <string name="guessed_source">Structure guessed automatically: check the songs before adding. Playback only.</string>
+    <string name="guessed_source">Structure guessed automatically: check the songs before adding. Only items with a license that allows it can be downloaded.</string>
     <string name="rejected_commercial">This is a commercial service. It can only be used through an official integration.</string>
 </resources>

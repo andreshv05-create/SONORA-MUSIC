@@ -1,6 +1,9 @@
 package app.sonora.repository.declarative
 
 import app.sonora.repository.api.AuthMethod
+import app.sonora.repository.api.Capability
+import app.sonora.repository.api.Licenses
+import app.sonora.repository.api.implemented
 import app.sonora.repository.api.CatalogSource
 import app.sonora.repository.api.CommercialServices
 import app.sonora.repository.api.Documents
@@ -19,7 +22,7 @@ import org.json.JSONTokener
 
 /**
  * JSON sin formato conocido: busca una lista de objetos con enlaces a archivos de audio y deduce sus campos.
- * Solo reproduce, porque nada declara permiso de descarga. No prueba direcciones que no estén en el documento.
+ * Solo permite descargar lo que lleve una licencia Creative Commons o de dominio público. No prueba direcciones que no estén en el documento.
  */
 class AutoJsonProvider : ProviderFactory {
     override val type = "autojson"
@@ -38,7 +41,12 @@ class AutoJsonProvider : ProviderFactory {
 }
 
 class AutoJsonSource(private val settings: SourceConfig, http: HttpClient) : ManifestSource(settings, http) {
-    override fun read(): Manifest {
+    internal override fun mayDownload(declared: Any?, license: String?): Boolean = Licenses.allowsCopy(license)
+
+    override fun capabilities(): Set<Capability> =
+        if (catalog(null).tracks.any { it.downloadable }) implemented() else implemented() - Capability.DOWNLOAD
+
+    internal override fun read(): Manifest {
         val probe = document(settings.url)
         val found = infer(probe.text) ?: throw SourceException(Problem.NOT_RECOGNIZED)
         if (CommercialServices.matches(probe.url)) throw SourceException(Problem.FORBIDDEN)

@@ -23,6 +23,7 @@ class XspfProvider : PlaylistProvider() {
         val root = parseXml(probe.text)
         if (root.tagName != "playlist") throw SourceException(Problem.NOT_RECOGNIZED)
         val tracks = root.children("trackList").firstOrNull()?.children("track").orEmpty()
+        val license = root.value("license", 300)
         val entries = tracks.mapNotNull { track ->
             val location = track.value("location", 2000) ?: return@mapNotNull null
             val title = track.value("title")
@@ -41,6 +42,7 @@ class XspfProvider : PlaylistProvider() {
                     trackNumber = number,
                     durationMs = duration,
                     artworkRef = image,
+                    license = license,
                     locator = url,
                 )
             }

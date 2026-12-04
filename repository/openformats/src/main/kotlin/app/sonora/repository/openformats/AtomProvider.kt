@@ -33,6 +33,8 @@ class AtomProvider : PlaylistProvider() {
             val mime = link.getAttribute("type")
             val size = link.getAttribute("length").toLongOrNull()?.takeIf { it > 0 }
             val id = item.value("id", 2000)
+            // RFC 4946: licencia de la entrada o, si no tiene, la del feed.
+            val license = license(item) ?: license(root)
             val name = item.value("title")
             val artist = author(item) ?: author
             Entry(location, null) { url, _ ->
@@ -43,6 +45,7 @@ class AtomProvider : PlaylistProvider() {
                     artist = artist,
                     album = title,
                     albumId = title,
+                    license = license,
                     locator = url,
                 )
             }
@@ -52,6 +55,9 @@ class AtomProvider : PlaylistProvider() {
             entries,
         )
     }
+
+    private fun license(element: Element): String? = element.children("link")
+        .firstOrNull { it.getAttribute("rel") == "license" }?.getAttribute("href")?.takeIf { it.isNotBlank() }
 
     private fun author(element: Element): String? = element.children("author").firstOrNull()?.value("name", 80)
 }

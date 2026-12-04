@@ -10,6 +10,7 @@ import app.sonora.repository.api.Analyzer
 import app.sonora.repository.api.AuthMethod
 import app.sonora.repository.api.Capability
 import app.sonora.repository.api.HttpClient
+import app.sonora.repository.api.Licenses
 import app.sonora.repository.api.HttpRequest
 import app.sonora.repository.api.HttpResponse
 import app.sonora.repository.api.Problem
@@ -277,6 +278,25 @@ class AnalyzerTest {
         val result = found(analyze("https://a.test/atom", "https://a.test/atom" to Page(atom, "application/atom+xml")))
         assertEquals("atom", result.factory.type)
         assertEquals(listOf("Uno", "Eva"), result.tracks.single().let { listOf(it.title, it.artist) })
+    }
+
+    @Test
+    fun downloadIsOfferedOnlyWithALicenseThatAllowsCopying() {
+        fun rss(license: String) = """<?xml version="1.0"?><rss version="2.0"
+            xmlns:creativeCommons="http://backend.userland.com/creativeCommonsRssModule"><channel><title>R</title>$license
+            <item><title>Uno</title><enclosure url="1.mp3" type="audio/mpeg"/></item></channel></rss>"""
+        val free = "<creativeCommons:license>https://creativecommons.org/licenses/by/4.0/</creativeCommons:license>"
+        val open = found(analyze("https://a.test/r", "https://a.test/r" to Page(rss(free))))
+        assertTrue(Capability.DOWNLOAD in open.capabilities)
+        assertTrue(open.tracks.single().downloadable)
+        val closed = found(analyze("https://a.test/r", "https://a.test/r" to Page(rss(""))))
+        assertTrue(Capability.DOWNLOAD !in closed.capabilities)
+        assertTrue(!closed.tracks.single().downloadable)
+        val json = """[{"src":"1.mp3","license":"CC0-1.0"},{"src":"2.mp3","license":"Todos los derechos reservados"}]"""
+        val guessed = found(analyze("https://a.test/j", "https://a.test/j" to Page(json)))
+        assertEquals(listOf(true, false), guessed.tracks.map { it.downloadable })
+        assertTrue(Licenses.allowsCopy("CC-BY-NC-SA-4.0"))
+        assertTrue(!Licenses.allowsCopy("https://creativecommons.org.malo.test/licenses/by/4.0/"))
     }
 
     @Test
