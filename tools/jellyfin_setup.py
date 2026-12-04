@@ -56,13 +56,19 @@ retry(lambda: call("GET", "/Startup/User"))
 call("POST", "/Startup/User", {"Name": "admin", "Password": password})
 call("POST", "/Startup/RemoteAccess", {"EnableRemoteAccess": True, "EnableAutomaticPortMapping": False})
 call("POST", "/Startup/Complete")
-token = retry(lambda: call("POST", "/Users/AuthenticateByName", {"Username": "admin", "Pw": password}))["AccessToken"]
+session = retry(lambda: call("POST", "/Users/AuthenticateByName", {"Username": "admin", "Pw": password}))
+token, user = session["AccessToken"], session["User"]["Id"]
 call("POST", "/Library/VirtualFolders?name=Music&collectionType=music&paths=%2Fmusic&refreshLibrary=true",
-     {"LibraryOptions": {}}, token)
+     {"LibraryOptions": {"PathInfos": [{"Path": "/music"}]}}, token)
+print("bibliotecas:", call("GET", "/Library/VirtualFolders", token=token), flush=True)
+call("POST", "/Library/Refresh", token=token)
+query = f"/Items?IncludeItemTypes=Audio&Recursive=true&userId={user}"
 for _ in range(90):
-    found = call("GET", "/Items?IncludeItemTypes=Audio&Recursive=true", token=token)["TotalRecordCount"]
+    found = call("GET", query, token=token)["TotalRecordCount"]
     if found >= 3:
         print("canciones:", found)
         sys.exit(0)
     time.sleep(2)
+print("tareas:", [(t["Name"], t["State"]) for t in call("GET", "/ScheduledTasks", token=token)])
+print("elementos:", call("GET", f"/Items?Recursive=true&userId={user}", token=token))
 sys.exit("Jellyfin no encontró la música")

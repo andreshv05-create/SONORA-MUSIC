@@ -1,4 +1,9 @@
-"""Prueba de extremo a extremo en un emulador: actualización, servidor, streaming y cola guardada."""
+"""Prueba de extremo a extremo en un emulador.
+
+Actualiza desde la versión instalada (con un servidor ya guardado), agrega repositorios por URL,
+reproduce, descarga, apaga los servidores y reproduce sin conexión, y prueba archivos locales.
+"""
+import hashlib
 import os
 import re
 import sqlite3
@@ -147,75 +152,182 @@ def local_formats():
     assert not bad, f"Formatos que fallaron: {bad}"
 
 
-def main(old_apk, new_apk):
-    shell("settings put secure show_ime_with_hard_keyboard 0", check=False)
+def containing(value, **options):
+    return find(lambda n: value in n.get("text", ""), **options)
 
-    step("instalar versión anterior y actualizar")
-    adb("install", old_apk)
-    launch()
-    alive()
-    assert database_version() == 1
-    adb("install", "-r", new_apk)
-    launch()
-    text("Home")
-    alive()
-    assert database_version() == 2, "La migración no se aplicó"
-    screenshot("1-actualizada")
 
-    step("invitación rellena el formulario")
-    link = "sonora://invite?url=http%3A%2F%2F10.0.2.2%3A4533&name=Prueba&owner=CI"
-    shell(f"am start -a android.intent.action.VIEW -d '{link}' {APP}")
-    text("http://10.0.2.2:4533")
-    tap(text("User"))
+def fill_password():
+    tap(text("User", scroll=True))
     shell("input text admin")
     tap(text("Password", scroll=True))
     shell(f"input text {os.environ['SONORA_TEST_PASSWORD']}")
     shell("input keyevent 111")
+
+
+def allow_http():
     label = text("Allow unencrypted HTTP", scroll=True)
     # El interruptor es el elemento marcable que está a la altura de su etiqueta.
     tap(find(lambda n: n.get("checkable") == "true" and abs(middle(n)[1] - label[1]) < 60))
-    screenshot("2-formulario")
+
+
+def add_repository(url, kind, password, name):
+    tap(any_case("Sources"))
+    tap(text("+ Add repository", scroll=True))
+    tap(text("URL or invite"))
+    shell(f"input text {url}")
+    shell("input keyevent 111")
+    if password:
+        fill_password()
+    allow_http()
+    tap(text("Test connection", scroll=True))
+    text(f"Type: {kind}", scroll=True)
+    screenshot(f"prueba-{name}")
+    tap(text("Save repository", scroll=True))
+    time.sleep(8)
+    alive()
+
+
+def search(query):
+    tap(any_case("Search"))
+    field = find(lambda n: n.get("class") == "android.widget.EditText")
+    tap(field)
+    shell("input keyevent 123")  # al final del texto
+    shell("input keyevent " + " ".join(["67"] * 30))
+    shell("input text " + query.replace(" ", "%s"))
+    shell("input keyevent 111")
+    time.sleep(2)
+
+
+def open_player(title):
+    # El último elemento con ese título es el mini reproductor.
+    bars = [n for n in nodes() if n.get("text") == title]
+    tap(middle(bars[-1]))
+
+
+def download_current():
+    tap(text("Download", scroll=True))
+    text("Remove download", wait=90)
+
+
+def downloads_match(originals):
+    names = shell(f"run-as {APP} ls files/downloads").split()
+    found = set()
+    for name in names:
+        data = adb("exec-out", f"run-as {APP} cat files/downloads/{name}")
+        found.add(hashlib.sha256(data).hexdigest())
+    wanted = set()
+    for path in originals:
+        with open(path, "rb") as file:
+            wanted.add(hashlib.sha256(file.read()).hexdigest())
+    assert found == wanted, f"Las descargas no son idénticas a los originales: {names}"
+
+
+def main(old_apk, new_apk):
+    shell("settings put secure show_ime_with_hard_keyboard 0", check=False)
+
+    step("versión anterior con un servidor guardado")
+    adb("install", old_apk)
+    launch()
+    alive()
+    link = "sonora://invite?url=http%3A%2F%2F10.0.2.2%3A4533&name=Prueba&owner=CI"
+    shell(f"am start -a android.intent.action.VIEW -d '{link}' {APP}")
+    text("http://10.0.2.2:4533")
+    fill_password()
+    allow_http()
     tap(text("Test connection", scroll=True))
     text("Connection successful", scroll=True)
     tap(text("Save", scroll=True))
     time.sleep(8)
+    assert database_version() == 2
+
+    step("actualizar conserva el servidor")
+    adb("install", "-r", new_apk)
+    launch()
+    text("Home")
     alive()
+    tap(any_case("Sources"))
+    containing("Songs: 3", scroll=True, wait=60)
+    text("Connected", scroll=True)
+    assert database_version() == 3, "La migración no se aplicó"
+    screenshot("1-actualizada")
 
-    step("ajustes muestra el servidor")
-    tap(text("Settings"))
-    text("Songs: 3 · Artists: 1 · Albums: 1", scroll=True)
-    screenshot("3-servidor")
+    step("la invitación solo rellena el formulario")
+    shell(f"am start -a android.intent.action.VIEW -d '{link}' {APP}")
+    text("http://10.0.2.2:4533")
+    text("Add repository")
+    shell("input keyevent 4")
+    time.sleep(2)
 
-    step("reproducir por streaming")
-    tap(text("Library"))
-    tap(text("Songs"))
-    tap(text("Tono flac"))
+    step("agregar catálogo JSON por URL")
+    add_repository("http://10.0.2.2:8800/feed.json", "Catálogo JSON (JSON Feed)", False, "feed")
+    text("2 active", wait=60)
+
+    step("agregar Jellyfin por URL")
+    add_repository("http://10.0.2.2:8096", "Jellyfin", True, "jellyfin")
+    text("3 active", wait=90)
+    screenshot("2-repositorios")
+
+    step("streaming del catálogo y descarga")
+    search("Feed mp3")
+    tap(text("Feed mp3", scroll=True))
     playing()
-    screenshot("4-reproduciendo")
-    alive()
-    # Mini reproductor: abre la pantalla completa.
-    bars = [n for n in nodes() if n.get("text") == "Tono flac"]
-    tap(middle(bars[-1]))
+    open_player("Feed mp3")
+    containing("License: CC0-1.0")
+    download_current()
+    screenshot("3-feed")
+    shell("input keyevent 4")
+    time.sleep(2)
+
+    step("búsqueda unificada, streaming y descarga de un servidor")
+    search("Tono flac")
+    containing("+1 sources", scroll=True)
+    screenshot("4-busqueda")
+    tap(text("Tono flac", scroll=True))
+    playing()
+    open_player("Tono flac")
+    download_current()
+    screenshot("5-descargada")
+    downloads_match(["/tmp/music/tono.mp3", "/tmp/music/tono.flac"])
+    shell("input keyevent 4")
+    time.sleep(2)
+
+    step("sin servidores, lo descargado sigue sonando")
+    subprocess.run(["docker", "stop", "navidrome", "jellyfin"], check=True)
+    subprocess.run(["pkill", "-f", "http.server"], check=True)
+    for title in ("Feed mp3", "Tono flac"):
+        shell(f"am force-stop {APP}")
+        launch()
+        search(title)
+        tap(text(title, scroll=True))
+        playing()
+        alive()
+    screenshot("6-sin-conexion")
+    tap(any_case("Sources"))
+    containing("Could not reach the server", scroll=True, wait=90)
+    screenshot("7-servidores-apagados")
+
+    step("favorito")
+    search("Tono flac")
+    open_player("Tono flac")
     tap(text("Add favorite", scroll=True))
     text("Remove favorite")
-    screenshot("5-reproductor")
+    shell("input keyevent 4")
+    time.sleep(2)
 
     step("carpeta local y formatos")
-    shell("input keyevent 4")  # sale del reproductor a pantalla completa
-    time.sleep(2)
     local_formats()
 
     step("la cola sobrevive al cierre")
     tap(any_case("Home"))
     tap(any_case("Library"))
     tap(any_case("Songs"))
-    tap(text("Tono mp3", scroll=True))
+    tap(text("Local mp3", scroll=True))
     playing()
     shell(f"am force-stop {APP}")
     launch()
-    text("Tono mp3")
+    text("Local mp3")
     alive()
-    screenshot("6-cola-restaurada")
+    screenshot("8-cola-restaurada")
     print("TODO CORRECTO")
 
 

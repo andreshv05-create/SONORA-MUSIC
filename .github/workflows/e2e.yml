@@ -22,10 +22,10 @@ jobs:
       - name: Descargar APK anterior y actual
         run: |
           latest=$(gh release list --limit 50 --json tagName --jq '.[].tagName' | sed -n 's/^build-//p' | sort -n | tail -1)
-          gh release download build-10 --pattern '*.apk' --output old.apk
+          gh release download build-17 --pattern '*.apk' --output old.apk
           gh release download "build-$latest" --pattern '*.apk' --output new.apk
           echo "Probando build $latest"
-      - name: Servidor Navidrome de prueba
+      - name: Servidores de prueba (Navidrome, Jellyfin y catálogo JSON)
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
           mkdir -p /tmp/music
@@ -36,7 +36,12 @@ jobs:
           docker run -d --name navidrome -p 4533:4533 -v /tmp/music:/music:ro \
             -e ND_DEVAUTOCREATEADMINPASSWORD="$SONORA_TEST_PASSWORD" -e ND_ENABLEINSIGHTSCOLLECTOR=false \
             deluan/navidrome:latest
+          ffmpeg -loglevel error -f lavfi -i color=c=gray:s=300x300 -frames:v 1 /tmp/music/cover.jpg
+          python3 tools/make_feed.py /tmp/music
+          nohup python3 -m http.server -d /tmp/music 8800 > /tmp/feed.log 2>&1 &
+          docker run -d --name jellyfin -p 8096:8096 -v /tmp/music:/music:ro jellyfin/jellyfin:latest
           for i in $(seq 1 60); do curl -sf http://127.0.0.1:4533/ping && break; sleep 2; done
+          python3 tools/jellyfin_setup.py http://127.0.0.1:8096
       - name: Archivos locales en cada formato
         run: |
           mkdir -p /tmp/local

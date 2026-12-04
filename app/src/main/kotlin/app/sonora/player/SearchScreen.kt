@@ -57,13 +57,16 @@ fun SearchScreen(
         val text = LibraryIndex.normalize(query)
         if (text.isEmpty()) emptyList() else state.playlists.filter { text in LibraryIndex.normalize(it.name) }
     }
-    // Copias de una misma canción: se muestra la del teléfono y, si no hay, la de mayor prioridad.
-    val songs = remember(results, format, genre, source, sort, state.servers) {
-        val filtered = SongFilter(format, genre, source).apply(results.songs)
-        sortSongs(mergeCopies(filtered) { state.repositoryOf(it)?.priority ?: 0 }.map { it.track }, sort)
+    // Copias de una misma canción: primero la descargada, luego la del teléfono y después por prioridad.
+    val rank = { track: TrackEntity ->
+        if (track.id in state.downloaded) -1 else state.repositoryOf(track)?.priority ?: 0
     }
-    val copies = remember(results, format, genre, source, state.servers) {
-        mergeCopies(SongFilter(format, genre, source).apply(results.songs)) { state.repositoryOf(it)?.priority ?: 0 }
+    val songs = remember(results, format, genre, source, sort, state.servers, state.downloaded) {
+        val filtered = SongFilter(format, genre, source).apply(results.songs)
+        sortSongs(mergeCopies(filtered, rank).map { it.track }, sort)
+    }
+    val copies = remember(results, format, genre, source, state.servers, state.downloaded) {
+        mergeCopies(SongFilter(format, genre, source).apply(results.songs), rank)
             .associate { it.track.id to it.alternatives }
     }
     val local = stringResource(R.string.this_phone)
