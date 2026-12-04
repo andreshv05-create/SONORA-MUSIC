@@ -60,15 +60,16 @@ import app.sonora.core.database.RepositoryEntity
 import app.sonora.core.database.folderOf
 import app.sonora.core.designsystem.SonoraColors
 import app.sonora.core.designsystem.SonoraSpacing
+import app.sonora.repository.api.Analysis
 import app.sonora.repository.api.AuthMethod
 import app.sonora.repository.api.Capability
 import app.sonora.repository.api.ConfigImport
 import app.sonora.repository.api.Invite
 import app.sonora.repository.api.Problem
+import app.sonora.repository.api.Rejection
 import app.sonora.repository.api.SourceException
 import app.sonora.repository.manager.RepositoryForm
 import app.sonora.repository.manager.RepositoryManager
-import app.sonora.repository.manager.TestResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -131,9 +132,9 @@ private fun capabilitiesOf(repository: RepositoryEntity): List<Capability> =
 
 @DrawableRes
 private fun iconOf(type: String): Int = when (type) {
-    "jsonfeed" -> R.drawable.ic_note
     "jellyfin" -> R.drawable.ic_library
-    else -> R.drawable.ic_repositories
+    "subsonic", "manifest", "" -> R.drawable.ic_repositories
+    else -> R.drawable.ic_note
 }
 
 @Composable
@@ -206,7 +207,7 @@ fun RepositoriesScreen(
     ) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                ScreenTitle(stringResource(R.string.nav_repositories), Modifier.weight(1f))
+                ScreenTitle(stringResource(R.string.external_repositories), Modifier.weight(1f))
                 Pill(stringResource(R.string.active_count, active), active > 0)
             }
         }
@@ -380,20 +381,49 @@ private fun share(context: Context, repository: RepositoryEntity) {
     context.startActivity(Intent.createChooser(send, null))
 }
 
+@StringRes
+private fun rejectionMessage(reason: Rejection): Int = when (reason) {
+    Rejection.PROBLEM, Rejection.UNKNOWN_FORMAT -> R.string.rejected_unknown_format
+    Rejection.WEB_PAGE -> R.string.rejected_web_page
+    Rejection.EXTENSIONS -> R.string.rejected_extensions
+    Rejection.UNKNOWN_JSON -> R.string.rejected_unknown_json
+    Rejection.BINARY_FILE -> R.string.rejected_binary
+    Rejection.HLS_STREAM -> R.string.rejected_hls
+    Rejection.NO_AUDIO -> R.string.rejected_no_audio
+}
+
 /** La contraseña vive solo en memoria mientras se edita; no se guarda en el estado de la actividad. */
 @Composable
 fun RepositoryFormScreen(initial: RepositoryForm, manager: RepositoryManager, onClose: () -> Unit) {
     var form by remember(initial) { mutableStateOf(initial) }
     var working by remember { mutableStateOf(false) }
-    var result by remember { mutableStateOf<TestResult?>(null) }
+    var result by remember { mutableStateOf<Analysis?>(null) }
+    var advanced by remember { mutableStateOf(false) }
+    var accountAsked by remember { mutableStateOf(initial.auth != AuthMethod.NONE) }
     val scope = rememberCoroutineScope()
+    // Cualquier cambio invalida la vista previa.
     fun update(next: RepositoryForm) {
         form = next
         result = null
     }
-    val factory = manager.registry.factory(form.type)
-    val methods = factory?.authMethods ?: listOf(AuthMethod.PASSWORD, AuthMethod.API_KEY, AuthMethod.NONE)
-    val auth = form.auth.takeIf { it in methods } ?: methods.first()
+    fun analyze() {
+        working = true
+        result = null
+        val analyzed = form
+        scope.launch {
+            val found = manager.analyze(analyzed)
+            working = false
+            // Si el formulario cambió mientras tanto, el resultado ya no corresponde.
+            if (form != analyzed) return@launch
+            result = found
+            if (found is Analysis.NeedsAuth) {
+                accountAsked = true
+                if (form.auth !in found.methods) {
+                    form = form.copy(auth = found.methods.first())
+                }
+            }
+        }
+    }
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(SonoraSpacing.lg),
         verticalArrangement = Arrangement.spacedBy(SonoraSpacing.md),
@@ -410,92 +440,142 @@ fun RepositoryFormScreen(initial: RepositoryForm, manager: RepositoryManager, on
                 },
             )
         }
-        Text(stringResource(R.string.source_type), color = SonoraColors.TextSecondary)
-        Choices(
-            listOf("" to stringResource(R.string.automatic)) + manager.registry.factories.map { it.type to it.label },
-            form.type,
-        ) { update(form.copy(type = it)) }
-        Text(stringResource(R.string.auth_method), color = SonoraColors.TextSecondary)
-        Choices(
-            methods.map { method ->
-                method to stringResource(
-                    when (method) {
-                        AuthMethod.PASSWORD -> R.string.auth_password
-                        AuthMethod.API_KEY -> R.string.auth_key
-                        AuthMethod.NONE -> R.string.auth_none
-                    },
-                )
-            },
-            auth,
-        ) { update(form.copy(auth = it)) }
-        if (auth == AuthMethod.PASSWORD) {
-            Field(R.string.username, form.username) { update(form.copy(username = it)) }
-        }
-        if (auth != AuthMethod.NONE) {
-            Field(
-                if (auth == AuthMethod.PASSWORD) R.string.password else R.string.auth_key,
-                form.secret,
-                KeyboardType.Password,
-                PasswordVisualTransformation(),
-            ) { update(form.copy(secret = it)) }
-            if (form.id != 0L) Text(stringResource(R.string.keep_secret), color = SonoraColors.TextSecondary)
-        }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.allow_http), Modifier.weight(1f))
             Switch(checked = form.allowHttp, onCheckedChange = { update(form.copy(allowHttp = it)) })
         }
         if (form.allowHttp) Text(stringResource(R.string.http_warning), color = SonoraColors.Error)
-        Field(R.string.repository_name, form.name) { update(form.copy(name = it)) }
-        Field(R.string.repository_description, form.description) { update(form.copy(description = it)) }
-        Field(R.string.repository_owner, form.owner) { update(form.copy(owner = it)) }
-        Field(R.string.repository_image, form.imageUrl, KeyboardType.Uri) { update(form.copy(imageUrl = it)) }
-        Text(stringResource(R.string.priority), color = SonoraColors.TextSecondary)
-        Choices(
-            listOf(
-                1 to stringResource(R.string.priority_high),
-                5 to stringResource(R.string.priority_normal),
-                9 to stringResource(R.string.priority_low),
-            ),
-            form.priority,
-        ) { update(form.copy(priority = it)) }
-        result?.let { outcome ->
-            val problem = outcome.problem
-            if (problem != null) {
-                Text(problemMessage(problem), color = SonoraColors.Error)
-            } else {
-                Text(stringResource(R.string.connection_ok), color = SonoraColors.Success)
-                Text(stringResource(R.string.info_type, outcome.typeLabel))
-                Text(stringResource(R.string.info_capabilities, capabilityList(outcome.capabilities)))
-                if (Capability.STREAM !in outcome.capabilities) Text(stringResource(R.string.metadata_only))
+        if (accountAsked) {
+            Text(stringResource(R.string.auth_method), color = SonoraColors.TextSecondary)
+            Choices(
+                listOf(
+                    AuthMethod.PASSWORD to stringResource(R.string.auth_password),
+                    AuthMethod.API_KEY to stringResource(R.string.auth_key),
+                    AuthMethod.NONE to stringResource(R.string.auth_none),
+                ),
+                form.auth,
+            ) { update(form.copy(auth = it)) }
+            if (form.auth == AuthMethod.PASSWORD) {
+                Field(R.string.username, form.username) { update(form.copy(username = it)) }
             }
+            if (form.auth != AuthMethod.NONE) {
+                Field(
+                    if (form.auth == AuthMethod.PASSWORD) R.string.password else R.string.auth_key,
+                    form.secret,
+                    KeyboardType.Password,
+                    PasswordVisualTransformation(),
+                ) { update(form.copy(secret = it)) }
+                if (form.id != 0L) Text(stringResource(R.string.keep_secret), color = SonoraColors.TextSecondary)
+            }
+        } else {
+            TextButton(onClick = {
+                accountAsked = true
+                update(form.copy(auth = AuthMethod.PASSWORD))
+            }) { Text(stringResource(R.string.has_account)) }
         }
-        if (working) Text(stringResource(R.string.working), color = SonoraColors.TextSecondary)
-        OutlinedButton(
-            onClick = {
-                working = true
-                result = null
-                scope.launch {
-                    result = manager.test(form.copy(auth = auth))
-                    working = false
-                }
-            },
-            enabled = !working && form.url.isNotBlank(),
-            modifier = Modifier.fillMaxWidth(),
-        ) { Text(stringResource(R.string.test_connection)) }
+        TextButton(onClick = { advanced = !advanced }) { Text(stringResource(R.string.advanced_options)) }
+        if (advanced) {
+            Text(stringResource(R.string.source_type), color = SonoraColors.TextSecondary)
+            Choices(
+                listOf("" to stringResource(R.string.automatic)) +
+                    manager.registry.factories.map { it.type to it.label },
+                form.type,
+            ) { update(form.copy(type = it)) }
+            Field(R.string.repository_name, form.name) { form = form.copy(name = it) }
+            Field(R.string.repository_description, form.description) { form = form.copy(description = it) }
+            Field(R.string.repository_owner, form.owner) { form = form.copy(owner = it) }
+            Field(R.string.repository_image, form.imageUrl, KeyboardType.Uri) { form = form.copy(imageUrl = it) }
+            Text(stringResource(R.string.priority), color = SonoraColors.TextSecondary)
+            Choices(
+                listOf(
+                    1 to stringResource(R.string.priority_high),
+                    5 to stringResource(R.string.priority_normal),
+                    9 to stringResource(R.string.priority_low),
+                ),
+                form.priority,
+            ) { form = form.copy(priority = it) }
+        }
         Button(
-            onClick = {
-                working = true
-                result = null
-                scope.launch {
-                    val outcome = manager.save(form.copy(auth = auth))
-                    working = false
-                    if (outcome.problem == null) onClose() else result = outcome
-                }
-            },
+            onClick = { analyze() },
             enabled = !working && form.url.isNotBlank(),
             modifier = Modifier.fillMaxWidth(),
-        ) { Text(stringResource(R.string.save_repository)) }
+        ) { Text(stringResource(R.string.analyze)) }
+        if (working) Text(stringResource(R.string.working), color = SonoraColors.TextSecondary)
+        when (val outcome = result) {
+            null -> Unit
+            is Analysis.Found -> Preview(outcome, enabled = !working) {
+                working = true
+                scope.launch {
+                    val duplicate = manager.add(form, outcome)
+                    working = false
+                    if (duplicate == null) onClose() else result = duplicate
+                }
+            }
+            is Analysis.Index -> {
+                Text(stringResource(R.string.index_found, outcome.entries.size))
+                outcome.entries.take(10).forEach { Text("• ${it.name}", color = SonoraColors.TextSecondary) }
+                Button(
+                    onClick = {
+                        working = true
+                        scope.launch {
+                            manager.addEntries(outcome.entries)
+                            working = false
+                            onClose()
+                        }
+                    },
+                    enabled = !working,
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text(stringResource(R.string.add_all, outcome.entries.size)) }
+            }
+            is Analysis.NeedsAuth -> Text(
+                stringResource(if (outcome.wrong) R.string.error_credentials else R.string.needs_account),
+                color = SonoraColors.Error,
+            )
+            is Analysis.Moved -> {
+                Text(stringResource(R.string.moved, outcome.url))
+                OutlinedButton(
+                    onClick = { update(form.copy(url = outcome.url)) },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text(stringResource(R.string.use_that_address)) }
+            }
+            is Analysis.Duplicate -> Text(stringResource(R.string.duplicate, outcome.name), color = SonoraColors.Error)
+            is Analysis.Rejected -> Text(
+                outcome.problem?.let { problemMessage(it) } ?: stringResource(rejectionMessage(outcome.reason)),
+                color = SonoraColors.Error,
+            )
+        }
         TextButton(onClick = onClose, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.cancel)) }
+    }
+}
+
+@Composable
+private fun Preview(found: Analysis.Found, enabled: Boolean, onAdd: () -> Unit) {
+    Card {
+        Text(found.info.name ?: found.url, style = MaterialTheme.typography.titleMedium)
+        found.info.description?.let { Text(it, color = SonoraColors.TextSecondary, maxLines = 3) }
+        Text(stringResource(R.string.info_type, found.factory.label))
+        found.info.version?.let { Text(stringResource(R.string.info_version, it)) }
+        Text(stringResource(R.string.info_capabilities, capabilityList(found.capabilities)))
+        if (Capability.STREAM !in found.capabilities) Text(stringResource(R.string.metadata_only))
+        Text(
+            stringResource(if (found.complete) R.string.song_count else R.string.song_count_more, found.tracks.size),
+        )
+        found.tracks.take(5).forEach { track ->
+            val quality = listOfNotNull(
+                track.quality.format.uppercase().ifEmpty { null },
+                track.quality.sampleRate?.let { "$it Hz" },
+                track.quality.bitDepth?.let { "$it bit" },
+                track.quality.bitrateKbps?.let { "$it kbps" },
+            ).joinToString(" · ")
+            Text(
+                listOfNotNull(track.title, track.artist).joinToString(" — ") + "\n" + quality,
+                style = MaterialTheme.typography.bodyMedium,
+                color = SonoraColors.TextSecondary,
+            )
+        }
+    }
+    Button(onClick = onAdd, enabled = enabled, modifier = Modifier.fillMaxWidth()) {
+        Text(stringResource(R.string.add_repository))
     }
 }
 

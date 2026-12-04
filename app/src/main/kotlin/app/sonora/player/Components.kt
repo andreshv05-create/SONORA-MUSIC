@@ -118,6 +118,7 @@ fun TrackRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     detail: String? = null,
+    status: String? = null,
 ) {
     Row(
         modifier = modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = SonoraSpacing.sm),
@@ -142,6 +143,15 @@ fun TrackRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            status?.let {
+                Text(
+                    it,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = SonoraColors.TextSecondary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
         track.durationMs?.let {
             Text(formatDuration(it), style = MaterialTheme.typography.bodyMedium, color = SonoraColors.TextSecondary)

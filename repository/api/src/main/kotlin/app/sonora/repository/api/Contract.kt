@@ -70,8 +70,15 @@ interface ProviderFactory {
     /** Valida y normaliza la dirección escrita por el usuario. */
     fun normalize(address: String, allowHttp: Boolean): String
 
+    /** True si la fuente es un documento que se reconoce por su contenido (no un protocolo de servidor). */
+    val isDocument: Boolean get() = false
+
+    /** Solo para documentos: reconoce el formato en una respuesta ya descargada. */
+    fun recognizes(document: Probe): Boolean = false
+
     /** True si en la dirección responde este protocolo. No envía credenciales. */
-    fun detect(url: String, http: HttpClient): Boolean
+    fun detect(url: String, http: HttpClient): Boolean =
+        isDocument && recognizes(Documents.fetch(http, url, allowHttp = url.startsWith("http://")))
 
     fun create(config: SourceConfig, http: HttpClient): CatalogSource
 }
@@ -84,20 +91,6 @@ class ProviderRegistry(factories: Iterable<ProviderFactory>) {
     }
 
     fun factory(type: String): ProviderFactory? = factories.firstOrNull { it.type == type }
-
-    /** Busca qué tipo responde. Lanza [SourceException] si la dirección no es válida o nada responde. */
-    fun detect(address: String, allowHttp: Boolean, http: HttpClient): ProviderFactory {
-        UrlPolicy.document(address, allowHttp)
-        var failure: Problem? = null
-        for (factory in factories) {
-            try {
-                if (factory.detect(factory.normalize(address, allowHttp), http)) return factory
-            } catch (e: SourceException) {
-                if (e.problem == Problem.UNREACHABLE || e.problem == Problem.CERTIFICATE) failure = e.problem
-            }
-        }
-        throw SourceException(failure ?: Problem.NOT_RECOGNIZED)
-    }
 
     companion object {
         fun installed(): ProviderRegistry = ProviderRegistry(

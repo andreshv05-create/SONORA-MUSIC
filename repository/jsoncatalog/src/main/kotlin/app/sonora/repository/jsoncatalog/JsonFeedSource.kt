@@ -5,10 +5,13 @@ import app.sonora.repository.api.AudioQuality
 import app.sonora.repository.api.AuthMethod
 import app.sonora.repository.api.Capability
 import app.sonora.repository.api.CatalogSource
+import app.sonora.repository.api.DocumentContext
+import app.sonora.repository.api.Documents
 import app.sonora.repository.api.DownloadSource
+import app.sonora.repository.api.Probe
+import app.sonora.repository.api.Resolver
+import app.sonora.repository.api.systemResolver
 import app.sonora.repository.api.HttpClient
-import app.sonora.repository.api.HttpRequest
-import app.sonora.repository.api.MediaRequest
 import app.sonora.repository.api.Problem
 import app.sonora.repository.api.ProviderFactory
 import app.sonora.repository.api.RemoteTrack
@@ -24,7 +27,6 @@ import app.sonora.repository.api.parseObject
 import app.sonora.repository.api.positiveInt
 import app.sonora.repository.api.positiveLong
 import app.sonora.repository.api.text
-import java.net.InetAddress
 import org.json.JSONObject
 
 /**
@@ -35,13 +37,13 @@ import org.json.JSONObject
 class JsonFeedProvider : ProviderFactory {
     override val type = TYPE
     override val label = "Catálogo JSON (JSON Feed)"
-    override val authMethods = listOf(AuthMethod.NONE)
-    override val detectionOrder = 30
+    override val authMethods = listOf(AuthMethod.NONE, AuthMethod.PASSWORD, AuthMethod.API_KEY)
+    override val detectionOrder = 2
+    override val isDocument = true
 
     override fun normalize(address: String, allowHttp: Boolean): String = UrlPolicy.document(address, allowHttp)
 
-    override fun detect(url: String, http: HttpClient): Boolean =
-        isFeed(parseObject(http.text(HttpRequest(url))))
+    override fun recognizes(document: Probe): Boolean = isFeed(parseObject(document.text))
 
     override fun create(config: SourceConfig, http: HttpClient): CatalogSource =
         JsonFeedSource(config.copy(url = normalize(config.url, config.allowHttp)), http)
@@ -54,21 +56,18 @@ class JsonFeedProvider : ProviderFactory {
 }
 
 class JsonFeedSource(
-    private val config: SourceConfig,
-    private val http: HttpClient,
-    private val resolve: (String) -> List<InetAddress> = { InetAddress.getAllByName(it).toList() },
-) : CatalogSource, ArtworkSource, StreamingSource, DownloadSource {
-
-    // Evita resolver el mismo host miles de veces.
-    private val hosts = HashMap<String, List<InetAddress>>()
+    config: SourceConfig,
+    http: HttpClient,
+    resolve: Resolver = systemResolver,
+) : DocumentContext(config, http, resolve), CatalogSource, ArtworkSource, StreamingSource, DownloadSource {
 
     override fun connect(): SourceInfo {
-        val feed = feed(config.url)
+        val (base, feed) = feed(config.url)
         return SourceInfo(
             name = feed.text("title", 80),
             description = feed.text("description", 300),
             owner = feed.optJSONArray("authors")?.optJSONObject(0)?.text("name", 80),
-            imageUrl = feed.text("icon", 2000)?.let { safe(config.url, it) },
+            imageUrl = safe(base, feed.text("icon", 2000)),
             version = "JSON Feed " + feed.optString("version").substringAfterLast('/'),
         )
     }
@@ -76,8 +75,7 @@ class JsonFeedSource(
     override fun capabilities(): Set<Capability> = implemented()
 
     override fun catalog(page: String?): TrackPage {
-        val address = page ?: config.url
-        val feed = feed(address)
+        val (address, feed) = feed(page ?: config.url)
         val items = feed.optJSONArray("items") ?: throw SourceException(Problem.NOT_RECOGNIZED)
         val tracks = (0 until minOf(items.length(), MAX_ITEMS)).mapNotNull { index ->
             items.optJSONObject(index)?.let { track(address, it) }
@@ -100,7 +98,7 @@ class JsonFeedSource(
             id = id,
             title = item.text("title") ?: id,
             quality = AudioQuality(
-                format = format(audio.optString("mime_type"), url),
+                format = Documents.audioFormat(audio.optString("mime_type"), url),
                 bitrateKbps = extra.positiveInt("bitrate_kbps"),
                 sampleRate = extra.positiveInt("sample_rate"),
                 bitDepth = extra.positiveInt("bit_depth"),
@@ -115,7 +113,7 @@ class JsonFeedSource(
             year = extra.positiveInt("year"),
             genre = extra.text("genre") ?: item.optJSONArray("tags")?.optString(0)?.takeIf { it.isNotBlank() },
             durationMs = audio.positiveLong("duration_in_seconds")?.times(1000),
-            artworkRef = item.text("image", 2000)?.let { safe(page, it) },
+            artworkRef = safe(page, item.text("image", 2000)),
             locator = url,
             license = license,
             // Descargar exige permiso explícito del publicador y una licencia declarada.
@@ -123,39 +121,18 @@ class JsonFeedSource(
         )
     }
 
-    private fun format(mime: String, url: String): String {
-        val extension = url.substringBefore('?').substringAfterLast('/').substringAfterLast('.', "").lowercase()
-        if (extension in setOf("flac", "wav", "mp3", "m4a", "aac", "opus", "ogg")) return extension
-        return when (mime.substringAfter('/').substringBefore(';')) {
-            "mpeg" -> "mp3"
-            "mp4" -> "m4a"
-            "x-flac" -> "flac"
-            "x-wav" -> "wav"
-            else -> mime.substringAfter('/').substringBefore(';').take(8)
-        }
-    }
+    override fun artwork(ref: String): ByteArray = picture(ref)
 
-    override fun artwork(ref: String): ByteArray =
-        http.image(HttpRequest(checked(config.url, ref))) { from, to -> checked(from, to) }
-
-    override fun stream(track: TrackRef) =
-        MediaRequest(checked(config.url, track.locator ?: throw SourceException(Problem.NOT_RECOGNIZED)))
+    override fun stream(track: TrackRef) = media(track.locator)
 
     override fun download(track: TrackRef) = stream(track)
 
-    private fun feed(address: String): JSONObject {
-        val feed = parseObject(http.text(HttpRequest(address)) { from, to -> checked(from, to) })
+    /** Devuelve la dirección final (base de las rutas relativas) y el feed. */
+    private fun feed(address: String): Pair<String, JSONObject> {
+        val probe = document(address)
+        val feed = parseObject(probe.text)
         if (!JsonFeedProvider.isFeed(feed)) throw SourceException(Problem.NOT_RECOGNIZED)
-        return feed
-    }
-
-    private fun checked(parent: String, reference: String): String =
-        UrlPolicy.child(parent, reference, config.allowHttp) { host -> hosts.getOrPut(host) { resolve(host) } }
-
-    private fun safe(parent: String, reference: String): String? = try {
-        checked(parent, reference)
-    } catch (e: SourceException) {
-        null
+        return probe.url to feed
     }
 
     private companion object {

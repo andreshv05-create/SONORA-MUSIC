@@ -30,6 +30,8 @@ data class SourceInfo(
     val owner: String? = null,
     val imageUrl: String? = null,
     val version: String? = null,
+    /** Identificador que la propia fuente declara. */
+    val identifier: String? = null,
 )
 
 /** Solo datos que la fuente declara; lo desconocido queda en null. */

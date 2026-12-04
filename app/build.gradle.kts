@@ -19,7 +19,7 @@ android {
         minSdk = 27
         targetSdk = 36
         versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toInt() ?: 1
-        versionName = "0.6.0"
+        versionName = "0.7.0"
     }
     signingConfigs {
         if (keystorePath != null) {
@@ -60,9 +60,12 @@ dependencies {
     implementation(project(":repository:subsonic"))
     implementation(project(":repository:jellyfin"))
     implementation(project(":repository:jsoncatalog"))
+    implementation(project(":repository:openformats"))
+    implementation(project(":repository:declarative"))
     implementation(libs.activity.compose)
     implementation(libs.lifecycle.viewmodel.compose)
     implementation(libs.lifecycle.runtime.compose)
     implementation(libs.navigation.compose)
     testImplementation(libs.junit)
+    testImplementation(libs.json)
 }

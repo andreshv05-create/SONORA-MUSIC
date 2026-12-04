@@ -145,7 +145,22 @@ fun SearchScreen(
                         state.sourceName(track),
                         if (extra > 0) stringResource(R.string.more_sources, extra) else null,
                     ).joinToString(" · ").ifEmpty { null }
-                    TrackRow(track, showArt = true, onClick = { onPlay(songs, position) }, detail = detail)
+                    val available = stringResource(
+                        when {
+                            track.id in state.downloaded -> R.string.available_downloaded
+                            state.repositoryOf(track) == null -> R.string.available_local
+                            state.repositoryOf(track)?.lastError != null -> R.string.available_offline
+                            state.canDownload(track) -> R.string.available_download
+                            else -> R.string.available_stream
+                        },
+                    )
+                    TrackRow(
+                        track,
+                        showArt = true,
+                        onClick = { onPlay(songs, position) },
+                        detail = detail,
+                        status = technicalInfo(track) + " · " + available,
+                    )
                 }
             }
         }

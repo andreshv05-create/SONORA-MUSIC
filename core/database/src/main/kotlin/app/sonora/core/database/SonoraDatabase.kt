@@ -14,7 +14,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         PlaylistEntity::class, PlaylistEntryEntity::class, RepositoryEntity::class,
         DownloadEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = false,
 )
 abstract class SonoraDatabase : RoomDatabase() {
@@ -27,9 +27,19 @@ abstract class SonoraDatabase : RoomDatabase() {
         /** Una sola instancia para la interfaz y el servicio de reproducción. */
         fun get(context: Context): SonoraDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, SonoraDatabase::class.java, "sonora.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                 .build()
                 .also { instance = it }
+        }
+
+        private val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                listOf(
+                    "ALTER TABLE repositories ADD COLUMN originalUrl TEXT NOT NULL DEFAULT ''",
+                    "ALTER TABLE repositories ADD COLUMN identifier TEXT NOT NULL DEFAULT ''",
+                    "UPDATE repositories SET originalUrl = url, identifier = url",
+                ).forEach(db::execSQL)
+            }
         }
 
         private val MIGRATION_2_3 = object : Migration(2, 3) {

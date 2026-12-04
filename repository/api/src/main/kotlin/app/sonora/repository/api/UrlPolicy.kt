@@ -25,6 +25,29 @@ object UrlPolicy {
         return origin(uri) + uri.rawPath.orEmpty() + query
     }
 
+    fun sameOrigin(first: String, second: String): Boolean = runCatching {
+        val a = URI(first)
+        val b = URI(second)
+        a.scheme.equals(b.scheme, ignoreCase = true) && a.host.equals(b.host, ignoreCase = true) &&
+            port(a) == port(b)
+    }.getOrDefault(false)
+
+    /** Clave para reconocer la misma fuente escrita de formas distintas. */
+    fun key(url: String): String = runCatching {
+        val uri = URI(url)
+        val query = uri.rawQuery?.let { "?$it" }.orEmpty()
+        uri.host.lowercase() + ":" + port(uri) + uri.rawPath.orEmpty().trimEnd('/') + query
+    }.getOrDefault(url)
+
+    /** Toma la dirección aunque se pegue con texto alrededor. */
+    fun extract(text: String): String {
+        val words = text.trim().split(Regex("\\s+"))
+        val found = words.firstOrNull { it.startsWith("https://", true) || it.startsWith("http://", true) }
+        return (found ?: text.trim()).trimEnd(',', ';').removeSurrounding("<", ">").removeSurrounding("\"")
+    }
+
+    private fun port(uri: URI): Int = if (uri.port >= 0) uri.port else if (uri.scheme.equals("http", true)) 80 else 443
+
     fun child(
         parent: String,
         reference: String,

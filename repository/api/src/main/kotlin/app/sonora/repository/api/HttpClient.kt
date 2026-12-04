@@ -79,7 +79,14 @@ class HttpClient(private val transport: HttpTransport = UrlConnectionTransport) 
             response.close()
             val location = response.headers["location"]
             if (response.status in 300..399 && redirect != null && location != null) {
-                current = HttpRequest(redirect(current.url, location), headers = current.headers)
+                val next = redirect(current.url, location)
+                // Las credenciales no viajan a otro origen.
+                val headers = if (UrlPolicy.sameOrigin(current.url, next)) {
+                    current.headers
+                } else {
+                    current.headers.filterKeys { !it.equals("Authorization", ignoreCase = true) }
+                }
+                current = HttpRequest(next, headers = headers)
             } else {
                 throw SourceException(
                     when (response.status) {

@@ -101,4 +101,8 @@ data class RepositoryEntity(
     val capabilities: String = "",
     val revision: String? = null,
     val version: String? = null,
+    /** La dirección tal como la pegó el usuario. */
+    val originalUrl: String = "",
+    /** El que declara la fuente; si no declara ninguno, la dirección. */
+    val identifier: String = "",
 )

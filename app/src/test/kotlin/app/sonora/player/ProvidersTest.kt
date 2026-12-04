@@ -6,7 +6,7 @@ import org.junit.Test
 
 class ProvidersTest {
     @Test
-    fun appIncludesThreeRepositoryTypesInDetectionOrder() {
-        assertEquals(listOf("jellyfin", "subsonic", "jsonfeed"), ProviderRegistry.installed().factories.map { it.type })
+    fun appIncludesEveryRepositoryTypeInDetectionOrder() {
+        assertEquals(listOf("manifest", "jsonfeed", "xspf", "rss", "m3u", "jellyfin", "subsonic"), ProviderRegistry.installed().factories.map { it.type })
     }
 }

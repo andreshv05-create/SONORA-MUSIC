@@ -9,7 +9,11 @@ import app.sonora.core.database.TrackEntity
 import app.sonora.core.database.folderOf
 import app.sonora.core.database.libraryMutex
 import app.sonora.core.security.SecretBox
+import app.sonora.repository.api.Analysis
+import app.sonora.repository.api.Analyzer
 import app.sonora.repository.api.ArtworkSource
+import app.sonora.repository.api.ImportedRepository
+import app.sonora.repository.api.Rejection
 import app.sonora.repository.api.AuthMethod
 import app.sonora.repository.api.Capability
 import app.sonora.repository.api.CatalogSource
@@ -19,16 +23,15 @@ import app.sonora.repository.api.HttpClient
 import app.sonora.repository.api.HttpRequest
 import app.sonora.repository.api.MediaRequest
 import app.sonora.repository.api.Problem
-import app.sonora.repository.api.ProviderFactory
 import app.sonora.repository.api.ProviderRegistry
 import app.sonora.repository.api.RemoteTrack
 import app.sonora.repository.api.SourceConfig
 import app.sonora.repository.api.SourceException
-import app.sonora.repository.api.SourceInfo
 import app.sonora.repository.api.StreamingSource
 import app.sonora.repository.api.TrackRef
 import app.sonora.repository.api.UrlPolicy
 import java.io.File
+import java.net.URI
 import java.net.URLEncoder
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
@@ -57,16 +60,9 @@ data class RepositoryForm(
     val username: String = "",
     /** Vacío al editar significa conservar el guardado. */
     val secret: String = "",
-    val auth: AuthMethod = AuthMethod.PASSWORD,
+    val auth: AuthMethod = AuthMethod.NONE,
     val allowHttp: Boolean = false,
     val priority: Int = 5,
-)
-
-data class TestResult(
-    val problem: Problem? = null,
-    val typeLabel: String = "",
-    val info: SourceInfo = SourceInfo(),
-    val capabilities: Set<Capability> = emptySet(),
 )
 
 class RepositoryManager private constructor(context: Context) {
@@ -93,93 +89,106 @@ class RepositoryManager private constructor(context: Context) {
 
     // ---- alta y edición ----
 
-    suspend fun test(form: RepositoryForm): TestResult = withContext(Dispatchers.IO) { probe(form).first }
+    /** Identifica qué hay en la dirección. No guarda nada. */
+    suspend fun analyze(form: RepositoryForm): Analysis = withContext(Dispatchers.IO) {
+        try {
+            val result = Analyzer(registry, http).analyze(configOf(form), form.type)
+            if (result is Analysis.Found) duplicateOf(form, result) ?: result else result
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: SourceException) {
+            Analysis.Rejected(Rejection.PROBLEM, e.problem)
+        } catch (e: Exception) {
+            Analysis.Rejected(Rejection.PROBLEM, Problem.SERVER_ERROR)
+        }
+    }
 
-    /** Solo guarda si la prueba de conexión sale bien. */
-    suspend fun save(form: RepositoryForm): TestResult = withContext(Dispatchers.IO) {
-        val (result, candidate) = probe(form)
-        if (candidate == null) return@withContext result
+    private suspend fun configOf(form: RepositoryForm): SourceConfig {
+        var secret = form.secret
+        if (secret.isEmpty() && form.id != 0L && form.auth != AuthMethod.NONE) {
+            val old = dao.repository(form.id)
+            // La contraseña guardada nunca se envía a una dirección distinta sin volver a escribirla.
+            val address = UrlPolicy.key(withScheme(form.url))
+            if (old != null && old.secret.isNotEmpty() && address == UrlPolicy.key(old.url)) {
+                secret = SecretBox.open(old.secret) ?: throw SourceException(Problem.SECRET_MISSING)
+            }
+        }
+        return SourceConfig(form.url, form.username.trim(), secret, form.auth, form.allowHttp, deviceId)
+    }
+
+    private fun withScheme(url: String): String =
+        UrlPolicy.extract(url).let { if ("://" in it) it else "https://$it" }
+
+    private suspend fun duplicateOf(form: RepositoryForm, found: Analysis.Found): Analysis.Duplicate? {
+        val username = if (found.auth == AuthMethod.PASSWORD) form.username.trim() else ""
+        val same = dao.repositories().firstOrNull {
+            it.id != form.id && it.username == username && (
+                UrlPolicy.key(it.url) == UrlPolicy.key(found.url) ||
+                    (found.info.identifier != null && it.identifier == found.info.identifier &&
+                        UrlPolicy.sameOrigin(it.url, found.url))
+                )
+        }
+        return same?.let { Analysis.Duplicate(it.name) }
+    }
+
+    /** Guarda lo que mostró la vista previa y lo sincroniza. Devuelve null o el duplicado que lo impide. */
+    suspend fun add(form: RepositoryForm, found: Analysis.Found): Analysis.Duplicate? = withContext(Dispatchers.IO) {
+        duplicateOf(form, found)?.let { return@withContext it }
         val old = if (form.id != 0L) dao.repository(form.id) else null
-        val imageUrl = form.imageUrl.trim().ifEmpty { result.info.imageUrl.orEmpty() }
+        val config = configOf(form)
+        val imageUrl = form.imageUrl.trim().ifEmpty { found.info.imageUrl.orEmpty() }
         val image = imageUrl.takeIf { it.isNotEmpty() }?.let { address ->
             runCatching {
                 art.save(http.image(HttpRequest(UrlPolicy.document(address, form.allowHttp))))
             }.getOrNull()
         }
-        val config = candidate.config
         val id = libraryMutex.withLock {
             val inserted = dao.upsertRepository(
                 RepositoryEntity(
                     id = form.id,
-                    name = form.name.trim().ifEmpty { result.info.name ?: config.url },
-                    description = form.description.trim().ifEmpty { result.info.description.orEmpty() },
-                    owner = form.owner.trim().ifEmpty { result.info.owner.orEmpty() },
-                    url = config.url,
-                    username = config.username,
-                    authType = config.auth.name,
-                    secret = if (config.auth == AuthMethod.NONE) "" else SecretBox.seal(config.secret),
+                    name = form.name.trim().ifEmpty { found.info.name ?: hostOf(found.url) },
+                    description = form.description.trim().ifEmpty { found.info.description.orEmpty() },
+                    owner = form.owner.trim().ifEmpty { found.info.owner.orEmpty() },
+                    url = found.url,
+                    username = if (found.auth == AuthMethod.PASSWORD) config.username else "",
+                    authType = found.auth.name,
+                    secret = if (found.auth == AuthMethod.NONE) "" else SecretBox.seal(config.secret),
                     allowHttp = form.allowHttp,
                     enabled = true,
                     lastSyncAt = null,
                     lastError = null,
-                    type = candidate.factory.type,
+                    type = found.factory.type,
                     priority = form.priority.coerceIn(1, 9),
                     imagePath = image ?: old?.imagePath,
-                    capabilities = result.capabilities.joinToString(",") { it.name },
-                    version = result.info.version,
+                    capabilities = found.capabilities.joinToString(",") { it.name },
+                    version = found.info.version,
+                    originalUrl = form.url.trim().take(2048),
+                    identifier = found.info.identifier ?: found.url,
                 ),
             )
             if (form.id == 0L) inserted else form.id
         }
         sync(id)
-        result
+        null
     }
 
-    private class Candidate(val factory: ProviderFactory, val config: SourceConfig)
-
-    private suspend fun probe(form: RepositoryForm): Pair<TestResult, Candidate?> = try {
-        val factory = if (form.type.isEmpty()) {
-            registry.detect(form.url, form.allowHttp, http)
-        } else {
-            registry.factory(form.type) ?: throw SourceException(Problem.NOT_RECOGNIZED)
-        }
-        val auth = form.auth.takeIf { it in factory.authMethods } ?: factory.authMethods.first()
-        val url = factory.normalize(form.url, form.allowHttp)
-        val secret = if (auth == AuthMethod.NONE) "" else secretFor(form, url)
-        val config = SourceConfig(url, form.username.trim(), secret, auth, form.allowHttp, deviceId)
-        val source = factory.create(config, http)
-        val info = source.connect()
-        // Un documento de catálogo se lee entero para detectar errores antes de guardar.
-        if (auth == AuthMethod.NONE) source.catalog()
-        TestResult(null, factory.label, info, source.capabilities()) to Candidate(factory, config)
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: SourceException) {
-        TestResult(e.problem) to null
-    } catch (e: Exception) {
-        TestResult(Problem.SERVER_ERROR) to null
-    }
-
-    private suspend fun secretFor(form: RepositoryForm, url: String): String {
-        if (form.secret.isNotEmpty()) return form.secret
-        val old = (if (form.id != 0L) dao.repository(form.id) else null)
-        // La contraseña guardada nunca se envía a una dirección distinta sin volver a escribirla.
-        if (old == null || old.secret.isEmpty() || url != old.url) throw SourceException(Problem.SECRET_MISSING)
-        return SecretBox.open(old.secret) ?: throw SourceException(Problem.SECRET_MISSING)
-    }
+    private fun hostOf(url: String): String = runCatching { URI(url).host }.getOrNull() ?: url
 
     /** Las entradas importadas quedan desactivadas hasta que el usuario las pruebe y guarde. */
-    suspend fun import(text: String): Int = withContext(Dispatchers.IO) {
-        val entries = ConfigImport.parse(text)
+    suspend fun import(text: String): Int = addEntries(ConfigImport.parse(text))
+
+    /** Los repositorios de un índice. */
+    suspend fun addEntries(entries: List<ImportedRepository>): Int = withContext(Dispatchers.IO) {
         val known = dao.repositories().mapTo(HashSet()) { it.url }
         entries.filter { known.add(it.url) }.onEach { entry ->
-            val factory = registry.factory(entry.type) ?: registry.factories.last()
+            val factory = registry.factory(entry.type)
             dao.upsertRepository(
                 RepositoryEntity(
                     id = 0, name = entry.name, description = entry.description, owner = entry.owner,
-                    url = entry.url, username = "", authType = factory.authMethods.first().name, secret = "",
+                    url = entry.url, username = "", authType = AuthMethod.NONE.name, secret = "",
                     allowHttp = false, enabled = false, lastSyncAt = null, lastError = null,
-                    type = factory.type, priority = entry.priority,
+                    type = factory?.type.orEmpty(), priority = entry.priority,
+                    originalUrl = entry.url, identifier = entry.url,
                 ),
             )
         }.size
