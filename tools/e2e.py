@@ -353,6 +353,33 @@ def main(old_apk, new_apk):
     shell("input keyevent 4")
     time.sleep(2)
 
+    step("RSS, XSPF y M3U por URL; la transmisión sigue una redirección")
+    for path, kind, title in (
+        ("rss", "Feed RSS con audio", "Rss redirigido"),
+        ("xspf", "Lista XSPF", "Xspf opus"),
+        ("m3u", "Lista M3U", "M3u flac"),
+    ):
+        analyze(f"http://10.0.2.2:8800/{path}")
+        confirm(kind, path)
+        search(title)
+        tap(text(title, scroll=True))
+        playing()
+        alive()
+
+    step("catálogo sin audio se rechaza")
+    analyze("http://10.0.2.2:8800/mudo")
+    expect_and_close("none of the first songs delivers audio", "sin-audio")
+
+    step("índice de repositorios")
+    analyze("http://10.0.2.2:8800/indice")
+    # La única entrada ya está agregada: el índice se guarda y no la duplica.
+    tap(text("Add 1 repositories", scroll=True))
+    time.sleep(5)
+    alive()
+    containing("Index", scroll=True)
+    text("Export repositories", scroll=True)
+    screenshot("indice")
+
     step("sin servidores, lo descargado sigue sonando")
     subprocess.run(["docker", "stop", "navidrome", "jellyfin"], check=True)
     subprocess.run(["pkill", "-f", "test_server.py"], check=True)

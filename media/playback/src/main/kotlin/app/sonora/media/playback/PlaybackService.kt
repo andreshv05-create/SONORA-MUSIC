@@ -6,8 +6,7 @@ import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.datasource.DefaultDataSource
-import androidx.media3.datasource.ResolvingDataSource
+import androidx.media3.datasource.DataSource
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.exoplayer.ExoPlayer
@@ -41,7 +40,7 @@ class PlaybackService : MediaSessionService() {
             .setWakeMode(C.WAKE_MODE_NETWORK)
             .setMediaSourceFactory(
                 DefaultMediaSourceFactory(
-                    ResolvingDataSource.Factory(DefaultDataSource.Factory(this), RepositoryResolver(this)),
+                    DataSource.Factory { RepositoryDataSource(this) },
                 ).setLoadErrorHandlingPolicy(DefaultLoadErrorHandlingPolicy(RETRIES)),
             )
             .build()

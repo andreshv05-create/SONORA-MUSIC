@@ -161,4 +161,10 @@
     <string name="available_stream">Solo reproducir</string>
     <string name="repositories_note">Pega la URL de un servidor Subsonic/Navidrome o Jellyfin, un catálogo JSON Feed, un manifiesto SONORA, un índice, o un feed RSS, lista XSPF o M3U. Usa solo música que tengas derecho a escuchar.</string>
     <string name="new_repository">Nuevo repositorio</string>
+    <string name="export_file">Exportar repositorios</string>
+    <string name="export_done">Archivo guardado. No incluye usuarios, contraseñas ni claves; las direcciones van tal cual.</string>
+    <string name="export_failed">No se pudo guardar el archivo.</string>
+    <string name="cap_index">anuncia otros repositorios</string>
+    <string name="index_label">Índice</string>
+    <string name="rejected_audio_unavailable">Se leyó el catálogo, pero ninguna de las primeras canciones entrega audio.</string>
 </resources>

@@ -45,7 +45,26 @@ data class ImportedRepository(
  */
 object ConfigImport {
     const val MAX_BYTES = 256 * 1024
-    private const val MAX_ENTRIES = 50
+    private const val MAX_ENTRIES = 200
+
+    /**
+     * Índice descargado de internet: además de [parse], descarta las entradas que apunten a la red interna
+     * o usen `http` en otro servidor.
+     */
+    fun remote(text: String, base: String, allowHttp: Boolean, resolve: Resolver): List<ImportedRepository> =
+        parse(text).filter { runCatching { UrlPolicy.child(base, it.url, allowHttp, resolve) }.isSuccess }
+
+    /** Exportación. Por diseño no incluye usuarios, contraseñas, claves ni el permiso de HTTP. */
+    fun write(entries: List<ImportedRepository>): String {
+        val list = org.json.JSONArray()
+        entries.take(MAX_ENTRIES).forEach { entry ->
+            list.put(
+                JSONObject().put("url", entry.url).put("type", entry.type).put("name", entry.name)
+                    .put("owner", entry.owner).put("description", entry.description).put("priority", entry.priority),
+            )
+        }
+        return JSONObject().put("sonora_repositories", 1).put("repositories", list).toString(2)
+    }
 
     fun parse(text: String): List<ImportedRepository> {
         if (text.length > MAX_BYTES) throw SourceException(Problem.TOO_LARGE)

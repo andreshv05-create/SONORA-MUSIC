@@ -1,1 +1,2 @@
 app.sonora.repository.jsoncatalog.JsonFeedProvider
+app.sonora.repository.jsoncatalog.RepositoryIndexProvider

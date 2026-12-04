@@ -1,6 +1,11 @@
 package app.sonora.player
 
 import app.sonora.repository.api.Analysis
+import app.sonora.repository.api.audio
+import app.sonora.repository.api.SourceException
+import app.sonora.repository.api.MediaRequest
+import app.sonora.repository.api.ImportedRepository
+import app.sonora.repository.api.ConfigImport
 import app.sonora.repository.api.Analyzer
 import app.sonora.repository.api.AuthMethod
 import app.sonora.repository.api.Capability
@@ -47,7 +52,12 @@ class AnalyzerTest {
         val http = HttpClient(resolve) { request ->
             requests += request
             if (request.url.startsWith("https://down.test")) throw IOException("sin red")
-            val page = site[request.url] ?: Page(status = 404)
+            val page = site[request.url]
+                ?: if (request.url.substringBefore('?').substringAfterLast('.') in audioFiles) {
+                    Page("ID3", "audio/mpeg")
+                } else {
+                    Page(status = 404)
+                }
             val allowed = page.auth == null || request.headers["Authorization"] == page.auth
             val status = if (allowed) page.status else 401
             val headers = buildMap {
@@ -59,6 +69,8 @@ class AnalyzerTest {
         val analyzer = Analyzer(ProviderRegistry.installed(), http)
         return analyzer.analyze(SourceConfig(url, username, secret, auth, allowHttp))
     }
+
+    private val audioFiles = setOf("flac", "mp3", "opus", "wav", "m4a", "ogg")
 
     private val feed = """{"version":"https://jsonfeed.org/version/1.1","title":"Libre","items":[
         {"id":"1","title":"Uno","attachments":[{"url":"a.flac","mime_type":"audio/flac"}]}]}"""
@@ -163,6 +175,55 @@ class AnalyzerTest {
     fun relativeRedirectFromAnAddressWithoutPathStaysOnTheServer() {
         // Así responde la raíz de Jellyfin: «Location: web/».
         assertEquals("https://a.test:8096/web/", UrlPolicy.child("https://a.test:8096", "web/", false))
+    }
+
+    @Test
+    fun catalogWhoseAudioDoesNotAnswerIsNotAccepted() {
+        val url = "https://a.test/f"
+        val result = analyze(url, url to Page(feed), "https://a.test/a.flac" to Page(status = 404))
+        assertEquals(Rejection.AUDIO_UNAVAILABLE, (result as Analysis.Rejected).reason)
+        val page = analyze(url, url to Page(feed), "https://a.test/a.flac" to Page("<html>", "text/html"))
+        assertEquals(Rejection.AUDIO_UNAVAILABLE, (page as Analysis.Rejected).reason)
+    }
+
+    @Test
+    fun audioRedirectIntoTheLocalNetworkIsBlocked() {
+        val url = "https://a.test/f"
+        val moved = Page(status = 302, location = "https://interno.test/a.flac")
+        val result = analyze(url, url to Page(feed), "https://a.test/a.flac" to moved)
+        assertEquals(Problem.BLOCKED_ADDRESS, (result as Analysis.Rejected).problem)
+        assertTrue(requests.none { it.url.startsWith("https://interno.test") })
+    }
+
+    @Test
+    fun audioStreamAsksForTheRangeAndSkipsWhenTheServerIgnoresIt() {
+        val http = HttpClient { request ->
+            requests += request
+            HttpResponse(200, mapOf("content-type" to "audio/flac", "content-length" to "6"), "abcdef".byteInputStream())
+        }
+        http.audio(MediaRequest("https://a.test/x.flac"), allowHttp = false, position = 2).use {
+            assertEquals(4L, it.length)
+            assertEquals("cdef", it.body.readBytes().decodeToString())
+        }
+        assertEquals("bytes=2-", requests.last().headers["Range"])
+        val plain = runCatching { http.audio(MediaRequest("http://a.test/x.flac"), allowHttp = false) }
+        assertEquals(Problem.HTTP_NOT_ALLOWED, (plain.exceptionOrNull() as SourceException).problem)
+    }
+
+    @Test
+    fun exportedRepositoriesCanBeImportedAndCarryNoCredentials() {
+        val entry = ImportedRepository("https://a.test/f", "jsonfeed", "A", "yo", "", 5)
+        val text = ConfigImport.write(listOf(entry))
+        assertEquals(listOf(entry), ConfigImport.parse(text))
+        assertTrue(listOf("password", "secret", "username", "allowHttp").none { it in text })
+    }
+
+    @Test
+    fun remoteIndexCannotPointIntoTheLocalNetwork() {
+        val text = """{"sonora_repositories":1,"repositories":[
+            {"url":"https://music.test/a"},{"url":"https://interno.test/b"},{"url":"http://otro.test/c"}]}"""
+        val result = analyze("https://a.test/i", "https://a.test/i" to Page(text))
+        assertEquals(listOf("https://music.test/a"), (result as Analysis.Index).entries.map { it.url })
     }
 
     @Test

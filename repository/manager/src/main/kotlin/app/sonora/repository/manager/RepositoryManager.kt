@@ -12,6 +12,10 @@ import app.sonora.core.security.SecretBox
 import app.sonora.repository.api.Analysis
 import app.sonora.repository.api.Analyzer
 import app.sonora.repository.api.ArtworkSource
+import app.sonora.repository.api.AudioStream
+import app.sonora.repository.api.Documents
+import app.sonora.repository.api.IndexSource
+import app.sonora.repository.api.audio
 import app.sonora.repository.api.ImportedRepository
 import app.sonora.repository.api.Rejection
 import app.sonora.repository.api.AuthMethod
@@ -174,13 +178,54 @@ class RepositoryManager private constructor(context: Context) {
 
     private fun hostOf(url: String): String = runCatching { URI(url).host }.getOrNull() ?: url
 
+    /** Guarda el índice (se revisa cada día) y agrega sus repositorios. Devuelve null o el duplicado. */
+    suspend fun addIndex(form: RepositoryForm, found: Analysis.Index): Analysis.Duplicate? = withContext(Dispatchers.IO) {
+        dao.repositories().firstOrNull { it.id != form.id && UrlPolicy.key(it.url) == UrlPolicy.key(found.url) }
+            ?.let { return@withContext Analysis.Duplicate(it.name) }
+        val old = if (form.id != 0L) dao.repository(form.id) else null
+        val config = configOf(form)
+        val inserted = dao.upsertRepository(
+            RepositoryEntity(
+                id = form.id,
+                name = form.name.trim().ifEmpty { hostOf(found.url) },
+                description = form.description.trim(),
+                owner = form.owner.trim(),
+                url = found.url,
+                username = if (found.auth == AuthMethod.PASSWORD) config.username else "",
+                authType = found.auth.name,
+                secret = if (found.auth == AuthMethod.NONE) "" else SecretBox.seal(config.secret),
+                allowHttp = form.allowHttp,
+                enabled = true,
+                lastSyncAt = null,
+                lastError = null,
+                type = found.factory.type,
+                priority = form.priority.coerceIn(1, 9),
+                capabilities = Capability.INDEX.name,
+                revision = old?.revision,
+                originalUrl = form.url.trim().take(2048),
+                identifier = found.url,
+            ),
+        )
+        synchronize(if (form.id == 0L) inserted else form.id, force = true)
+        null
+    }
+
+    /** Todos los repositorios, sin credenciales. */
+    suspend fun export(): String = withContext(Dispatchers.IO) {
+        ConfigImport.write(
+            dao.repositories().map {
+                ImportedRepository(it.url, it.type, it.name, it.owner, it.description, it.priority)
+            },
+        )
+    }
+
     /** Las entradas importadas quedan desactivadas hasta que el usuario las pruebe y guarde. */
     suspend fun import(text: String): Int = addEntries(ConfigImport.parse(text))
 
     /** Los repositorios de un índice. */
     suspend fun addEntries(entries: List<ImportedRepository>): Int = withContext(Dispatchers.IO) {
-        val known = dao.repositories().mapTo(HashSet()) { it.url }
-        entries.filter { known.add(it.url) }.onEach { entry ->
+        val known = dao.repositories().mapTo(HashSet()) { UrlPolicy.key(it.url) }
+        entries.filter { known.add(UrlPolicy.key(it.url)) }.onEach { entry ->
             val factory = registry.factory(entry.type)
             dao.upsertRepository(
                 RepositoryEntity(
@@ -244,7 +289,7 @@ class RepositoryManager private constructor(context: Context) {
     private suspend fun synchronize(id: Long, force: Boolean) {
         if (id in busy.getAndUpdate { it + id }) return
         try {
-            val repository = dao.repository(id) ?: return
+            val repository = identified(dao.repository(id) ?: return) ?: return
             var capabilities = repository.capabilities
             var revision = repository.revision
             var version = repository.version
@@ -253,6 +298,10 @@ class RepositoryManager private constructor(context: Context) {
                 version = source.connect().version
                 val supported = source.capabilities()
                 capabilities = supported.joinToString(",") { it.name }
+                if (source is IndexSource) {
+                    revision = addNew(repository.revision, source.entries())
+                    return@attempt
+                }
                 val latest = (source as? ChangeAwareSource)?.revision()
                 val unchanged = !force && latest != null && latest == repository.revision &&
                     repository.lastSyncAt != null
@@ -273,6 +322,37 @@ class RepositoryManager private constructor(context: Context) {
         } finally {
             busy.update { it - id }
         }
+    }
+
+    /**
+     * Agrega (desactivadas) las entradas que el índice no había anunciado antes, así lo que el usuario
+     * borró no vuelve. Devuelve la lista de ya vistas.
+     */
+    private suspend fun addNew(seen: String?, entries: List<ImportedRepository>): String {
+        val known = LinkedHashSet(seen.orEmpty().split('\n').filter { it.isNotEmpty() })
+        val fresh = entries.filter { Documents.stableId(UrlPolicy.key(it.url)) !in known }
+        addEntries(fresh)
+        fresh.forEach { known.add(Documents.stableId(UrlPolicy.key(it.url))) }
+        return known.toList().takeLast(MAX_SEEN).joinToString("\n")
+    }
+
+    /** Lo importado sin tipo se identifica al activarlo (sin enviar credenciales). */
+    private suspend fun identified(repository: RepositoryEntity): RepositoryEntity? {
+        if (repository.type.isNotEmpty()) return repository
+        val found = runCatching {
+            Analyzer(registry, http).analyze(SourceConfig(repository.url, allowHttp = repository.allowHttp))
+        }.getOrNull()
+        val updated = when (found) {
+            is Analysis.Found -> repository.copy(type = found.factory.type, url = found.url, lastError = null)
+            is Analysis.Index -> repository.copy(type = found.factory.type, url = found.url, lastError = null)
+            else -> {
+                val problem = if (found is Analysis.NeedsAuth) Problem.WRONG_CREDENTIALS else Problem.NOT_RECOGNIZED
+                dao.upsertRepository(repository.copy(lastError = problem.name))
+                return null
+            }
+        }
+        dao.upsertRepository(updated)
+        return updated
     }
 
     private suspend fun replaceCatalog(repository: RepositoryEntity, source: CatalogSource) {
@@ -353,6 +433,10 @@ class RepositoryManager private constructor(context: Context) {
         val source = open(repository) as? StreamingSource ?: throw SourceException(Problem.FORBIDDEN)
         return source.stream(TrackRef(songId, dao.trackBlocking(trackId)?.locator))
     }
+
+    /** Audio remoto con las reglas del repositorio: permiso de HTTP y redirecciones validadas. */
+    fun audio(repositoryId: Long, request: MediaRequest, position: Long, length: Long): AudioStream =
+        http.audio(request, dao.repositoryBlocking(repositoryId)?.allowHttp == true, position, length)
 
     /** Solo lo llama [DownloadWorker]. */
     internal suspend fun performDownload(trackId: String) = withContext(Dispatchers.IO) {
@@ -458,6 +542,7 @@ class RepositoryManager private constructor(context: Context) {
         private const val MAX_PAGES = 500
         private const val MAX_TRACKS = 50_000
         private const val MAX_COVERS = 3_000
+        private const val MAX_SEEN = 2_000
         private const val MAX_DOWNLOAD = 2L * 1024 * 1024 * 1024
         private const val SPARE_SPACE = 200L * 1024 * 1024
 

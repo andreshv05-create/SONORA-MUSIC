@@ -22,6 +22,7 @@ android {
 dependencies {
     api(project(":core:database"))
     implementation(project(":repository:manager"))
+    implementation(project(":repository:api"))
     implementation(libs.media3.exoplayer)
     implementation(libs.media3.session)
 }

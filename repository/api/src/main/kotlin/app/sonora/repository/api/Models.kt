@@ -3,7 +3,7 @@ package app.sonora.repository.api
 import java.io.IOException
 
 /** Lo que una fuente sabe hacer de verdad. Se muestra al usuario y limita lo que la app intenta. */
-enum class Capability { CATALOG, SEARCH, ARTWORK, QUALITY, STREAM, DOWNLOAD, CHANGES }
+enum class Capability { CATALOG, SEARCH, ARTWORK, QUALITY, STREAM, DOWNLOAD, CHANGES, INDEX }
 
 enum class AuthMethod { NONE, PASSWORD, API_KEY }
 

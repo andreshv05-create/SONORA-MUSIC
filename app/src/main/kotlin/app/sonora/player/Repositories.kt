@@ -119,6 +119,7 @@ private fun capabilityLabel(capability: Capability): Int = when (capability) {
     Capability.STREAM -> R.string.cap_stream
     Capability.DOWNLOAD -> R.string.cap_download
     Capability.CHANGES -> R.string.cap_changes
+    Capability.INDEX -> R.string.cap_index
 }
 
 @Composable
@@ -181,6 +182,7 @@ fun RepositoriesScreen(
     var details by remember { mutableStateOf<RepositoryEntity?>(null) }
     var imported by remember { mutableStateOf<Int?>(null) }
     var importProblem by remember { mutableStateOf<Problem?>(null) }
+    var exported by remember { mutableStateOf<Boolean?>(null) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -194,6 +196,21 @@ fun RepositoriesScreen(
                     importProblem = e.problem
                 } catch (e: Exception) {
                     importProblem = Problem.NOT_RECOGNIZED
+                }
+            }
+        }
+    }
+    val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) {
+            scope.launch {
+                exported = try {
+                    val text = manager.export()
+                    withContext(Dispatchers.IO) {
+                        context.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(text.toByteArray()) }
+                    }
+                    true
+                } catch (e: Exception) {
+                    false
                 }
             }
         }
@@ -249,6 +266,13 @@ fun RepositoriesScreen(
                 onClick = { picker.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) },
                 modifier = Modifier.fillMaxWidth(),
             ) { Text(stringResource(R.string.import_file)) }
+            if (state.servers.isNotEmpty()) {
+                TextButton(
+                    onClick = { exporter.launch("sonora-repositorios.json") },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text(stringResource(R.string.export_file)) }
+                exported?.let { Text(stringResource(if (it) R.string.export_done else R.string.export_failed)) }
+            }
             imported?.let { Text(stringResource(R.string.imported_count, it)) }
             importProblem?.let { Text(problemMessage(it), color = SonoraColors.Error) }
             Text(stringResource(R.string.repositories_note), color = SonoraColors.TextSecondary)
@@ -360,7 +384,14 @@ private fun RepositoryCard(
                     stringResource(R.string.last_sync, DateUtils.getRelativeTimeSpanString(it).toString())
                 }
                 Text(
-                    listOfNotNull(stringResource(R.string.song_count, songs), synced).joinToString(" · "),
+                    listOfNotNull(
+                        if (repository.type == "index") {
+                            stringResource(R.string.index_label)
+                        } else {
+                            stringResource(R.string.song_count, songs)
+                        },
+                        synced,
+                    ).joinToString(" · "),
                     style = MaterialTheme.typography.bodyMedium,
                     color = SonoraColors.TextSecondary,
                 )
@@ -390,6 +421,7 @@ private fun rejectionMessage(reason: Rejection): Int = when (reason) {
     Rejection.BINARY_FILE -> R.string.rejected_binary
     Rejection.HLS_STREAM -> R.string.rejected_hls
     Rejection.NO_AUDIO -> R.string.rejected_no_audio
+    Rejection.AUDIO_UNAVAILABLE -> R.string.rejected_audio_unavailable
 }
 
 /** La contraseña vive solo en memoria mientras se edita; no se guarda en el estado de la actividad. */
@@ -518,9 +550,9 @@ fun RepositoryFormScreen(initial: RepositoryForm, manager: RepositoryManager, on
                     onClick = {
                         working = true
                         scope.launch {
-                            manager.addEntries(outcome.entries)
+                            val duplicate = manager.addIndex(form, outcome)
                             working = false
-                            onClose()
+                            if (duplicate == null) onClose() else result = duplicate
                         }
                     },
                     enabled = !working,
@@ -539,10 +571,15 @@ fun RepositoryFormScreen(initial: RepositoryForm, manager: RepositoryManager, on
                 ) { Text(stringResource(R.string.use_that_address)) }
             }
             is Analysis.Duplicate -> Text(stringResource(R.string.duplicate, outcome.name), color = SonoraColors.Error)
-            is Analysis.Rejected -> Text(
-                outcome.problem?.let { problemMessage(it) } ?: stringResource(rejectionMessage(outcome.reason)),
-                color = SonoraColors.Error,
-            )
+            is Analysis.Rejected -> {
+                val problem = outcome.problem?.let { problemMessage(it) }
+                val message = if (outcome.reason == Rejection.PROBLEM && problem != null) {
+                    problem
+                } else {
+                    listOfNotNull(stringResource(rejectionMessage(outcome.reason)), problem).joinToString("\n")
+                }
+                Text(message, color = SonoraColors.Error)
+            }
         }
         TextButton(onClick = onClose, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.cancel)) }
     }

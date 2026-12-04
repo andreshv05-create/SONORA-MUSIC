@@ -24,6 +24,11 @@ interface SearchableSource : CatalogSource {
     fun search(query: String, limit: Int = 50): List<RemoteTrack>
 }
 
+/** Índice: no tiene canciones, anuncia otros repositorios. */
+interface IndexSource : CatalogSource {
+    fun entries(): List<ImportedRepository>
+}
+
 interface ArtworkSource : MusicSource {
     fun artwork(ref: String): ByteArray
 }

@@ -7,7 +7,7 @@ import org.json.JSONTokener
 
 /** Por qué una dirección no sirve como repositorio. */
 enum class Rejection {
-    PROBLEM, WEB_PAGE, EXTENSIONS, UNKNOWN_JSON, UNKNOWN_FORMAT, BINARY_FILE, HLS_STREAM, NO_AUDIO,
+    PROBLEM, WEB_PAGE, EXTENSIONS, UNKNOWN_JSON, UNKNOWN_FORMAT, BINARY_FILE, HLS_STREAM, NO_AUDIO, AUDIO_UNAVAILABLE,
 }
 
 sealed interface Analysis {
@@ -26,7 +26,12 @@ sealed interface Analysis {
     ) : Analysis
 
     /** Índice con varios repositorios. */
-    data class Index(val entries: List<ImportedRepository>) : Analysis
+    class Index(
+        val factory: ProviderFactory,
+        val url: String,
+        val auth: AuthMethod,
+        val entries: List<ImportedRepository>,
+    ) : Analysis
 
     data class NeedsAuth(val methods: List<AuthMethod>, val wrong: Boolean) : Analysis
 
@@ -81,7 +86,6 @@ class Analyzer(
         }
 
         probe?.let { found ->
-            index(found)?.let { return it }
             recognized(found)?.let {
                 if (config.auth != AuthMethod.NONE && !UrlPolicy.sameOrigin(address, found.url)) {
                     return Analysis.Moved(found.url)
@@ -134,9 +138,20 @@ class Analyzer(
         return try {
             val source = factory.create(config.copy(url = url, auth = auth), http)
             val info = source.connect()
+            if (source is IndexSource) {
+                val entries = source.entries()
+                return if (entries.isEmpty()) {
+                    Analysis.Rejected(Rejection.UNKNOWN_JSON)
+                } else {
+                    Analysis.Index(factory, url, auth, entries)
+                }
+            }
             val capabilities = source.capabilities()
             val page = source.catalog()
-            if (factory.isDocument && page.tracks.isEmpty() && page.next == null) {
+            val silent = if (source is StreamingSource) audioFailure(source, page.tracks, config.allowHttp) else null
+            if (silent != null) {
+                Analysis.Rejected(Rejection.AUDIO_UNAVAILABLE, silent)
+            } else if (factory.isDocument && page.tracks.isEmpty() && page.next == null) {
                 Analysis.Rejected(Rejection.NO_AUDIO)
             } else {
                 Analysis.Found(factory, url, auth, info, capabilities, page.tracks, page.next == null)
@@ -150,11 +165,21 @@ class Analyzer(
         }
     }
 
-    private fun index(probe: Probe): Analysis? {
-        val root = json(probe.text) as? JSONObject ?: return null
-        if (!root.has("sonora_repositories")) return null
-        val entries = ConfigImport.parse(probe.text)
-        return if (entries.isEmpty()) Analysis.Rejected(Rejection.UNKNOWN_JSON) else Analysis.Index(entries)
+    /** Un catálogo solo sirve si de verdad entrega audio: se piden los primeros bytes. */
+    private fun audioFailure(source: StreamingSource, tracks: List<RemoteTrack>, allowHttp: Boolean): Problem? {
+        var problem: Problem? = null
+        for (track in tracks.take(3)) {
+            problem = try {
+                val request = source.stream(TrackRef(track.id, track.locator))
+                val playable = http.audio(request, allowHttp, length = 2).use { it.body.read() >= 0 }
+                if (playable) return null else Problem.SERVER_ERROR
+            } catch (e: SourceException) {
+                e.problem
+            } catch (e: java.io.IOException) {
+                Problem.UNREACHABLE
+            }
+        }
+        return problem
     }
 
     /** Enlace estándar de autodescubrimiento de un feed en una página web. */

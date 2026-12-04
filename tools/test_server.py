@@ -23,6 +23,20 @@ TRACKS = {"data": {"list": [{"key": "api-opus", "name": "Api opus", "by": {"name
                              "file": "/tono.opus", "lic": "CC0-1.0", "free": True, "seconds": 60}]}}
 
 
+BASE = "http://10.0.2.2:8800"
+DOCUMENTS = {
+    "/rss": ("application/rss+xml", f"""<?xml version="1.0"?><rss version="2.0"><channel><title>Radio libre</title>
+<item><title>Rss redirigido</title><guid>r1</guid><enclosure url="{BASE}/salto.mp3" type="audio/mpeg" length="1"/></item>
+</channel></rss>"""),
+    "/xspf": ("application/xspf+xml", """<?xml version="1.0"?><playlist version="1" xmlns="http://xspf.org/ns/0/">
+<title>Lista abierta</title><trackList><track><location>/tono.opus</location><title>Xspf opus</title></track></trackList></playlist>"""),
+    "/m3u": ("audio/x-mpegurl", "#EXTM3U\n#PLAYLIST:Lista simple\n#EXTINF:60,M3u flac\n/tono.flac\n"),
+    "/mudo": ("audio/x-mpegurl", "#EXTM3U\n#EXTINF:60,No existe\n/no-existe.mp3\n"),
+    "/indice": ("application/json", json.dumps({"sonora_repositories": 1, "repositories": [
+        {"url": f"{BASE}/rss", "type": "rss", "name": "Del indice"}]})),
+}
+
+
 class Handler(http.server.SimpleHTTPRequestHandler):
     def send(self, status, body=b"", kind="application/json", location=None):
         self.send_response(status)
@@ -35,7 +49,12 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
     def do_GET(self):
         path = self.path.split("?")[0]
-        if path == "/corto":
+        if path in DOCUMENTS:
+            kind, text = DOCUMENTS[path]
+            self.send(200, text.encode(), kind)
+        elif path == "/salto.mp3":
+            self.send(302, location="/tono.mp3")
+        elif path == "/corto":
             self.send(302, location="/feed.json")
         elif path == "/web":
             self.send(200, b"<!doctype html><html><body>Hola</body></html>", "text/html")
