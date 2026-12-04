@@ -37,13 +37,17 @@ def nodes():
         return []
 
 
+def middle(node):
+    x1, y1, x2, y2 = map(int, re.findall(r"\d+", node.get("bounds")))
+    return (x1 + x2) // 2, (y1 + y2) // 2
+
+
 def find(predicate, scroll=False, wait=30):
     end = time.time() + wait
     while time.time() < end:
         for node in nodes():
             if predicate(node):
-                x1, y1, x2, y2 = map(int, re.findall(r"\d+", node.get("bounds")))
-                return (x1 + x2) // 2, (y1 + y2) // 2
+                return middle(node)
         if scroll:
             shell("input swipe 500 1500 500 900 300")
         time.sleep(1)
@@ -119,8 +123,9 @@ def main(old_apk, new_apk):
     tap(text("Password", scroll=True))
     shell(f"input text {os.environ['SONORA_TEST_PASSWORD']}")
     shell("input keyevent 111")
-    text("Allow unencrypted HTTP", scroll=True)
-    tap(find(lambda n: n.get("checkable") == "true" and n.get("class") != "android.widget.CheckBox", scroll=True))
+    label = text("Allow unencrypted HTTP", scroll=True)
+    # El interruptor es el elemento marcable que está a la altura de su etiqueta.
+    tap(find(lambda n: n.get("checkable") == "true" and abs(middle(n)[1] - label[1]) < 60))
     screenshot("2-formulario")
     tap(text("Test connection", scroll=True))
     text("Connection successful", scroll=True)
@@ -142,8 +147,7 @@ def main(old_apk, new_apk):
     alive()
     # Mini reproductor: abre la pantalla completa.
     bars = [n for n in nodes() if n.get("text") == "Tono flac"]
-    x1, y1, x2, y2 = map(int, re.findall(r"\d+", bars[-1].get("bounds")))
-    tap(((x1 + x2) // 2, (y1 + y2) // 2))
+    tap(middle(bars[-1]))
     tap(text("Add favorite", scroll=True))
     text("Remove favorite")
     screenshot("5-reproductor")
