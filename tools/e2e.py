@@ -195,7 +195,9 @@ def expect_and_close(message, name):
     containing(message, scroll=True)
     screenshot(name)
     alive()
-    shell("input keyevent 4")
+    # El botón «Back» de la pantalla: el atrás del sistema puede gastarse en ocultar el teclado.
+    scroll_top()
+    tap(text("Back"))
     time.sleep(2)
 
 
