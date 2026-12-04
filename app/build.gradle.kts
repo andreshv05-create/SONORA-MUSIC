@@ -5,7 +5,11 @@ plugins {
 
 android {
     namespace = "app.sonora.player"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 1
+        }
+    }
 
     defaultConfig {
         applicationId = "app.sonora.player"

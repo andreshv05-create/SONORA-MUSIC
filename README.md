@@ -4,7 +4,7 @@ Módulos: `app` y `core:designsystem`. Sin reproducción ni biblioteca todavía.
 
 ## Abrir y probar
 1. Android Studio (versión estable más reciente) → Open → esta carpeta.
-2. Esperar la sincronización de Gradle. Aceptar la descarga de Android SDK 37 si la pide.
+2. Esperar la sincronización de Gradle. Aceptar la descarga de Android SDK 37.1 si la pide.
 3. Conectar el teléfono con depuración USB y pulsar Run.
 4. Pruebas: `.\gradlew.bat testDebugUnitTest`
 
