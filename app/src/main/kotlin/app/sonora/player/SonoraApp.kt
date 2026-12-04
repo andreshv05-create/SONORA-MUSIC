@@ -5,7 +5,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.sonora.media.scanner.Artist
-import app.sonora.media.scanner.AudioFiles
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import app.sonora.core.database.TrackEntity
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.Icon
@@ -85,7 +87,13 @@ fun SonoraApp(viewModel: LibraryViewModel = viewModel(), playerViewModel: Player
             // Un artista se identifica por el id de su primer álbum.
             val openArtist = { artist: Artist -> navController.navigate("artist/${artist.albums.first().id}") }
             composable(Destination.HOME.route) { HomeScreen(library, scan, addFolder, openAlbum) }
-            composable(Destination.LIBRARY.route) { LibraryScreen(library, scan, openAlbum, openArtist, play) }
+            composable(Destination.LIBRARY.route) {
+                LibraryScreen(
+                    library, scan, openAlbum, openArtist, play,
+                    onList = { navController.navigate("list/$it") },
+                    onCreateList = { viewModel.createPlaylist(it) },
+                )
+            }
             composable(Destination.SEARCH.route) { SearchScreen(library, openAlbum, openArtist, play) }
             composable(Destination.SETTINGS.route) {
                 SettingsScreen(library, scan, addFolder, viewModel::removeFolder, viewModel::rescan)
@@ -101,9 +109,52 @@ fun SonoraApp(viewModel: LibraryViewModel = viewModel(), playerViewModel: Player
             }
             composable(PLAYER_ROUTE) {
                 val id = playback.current?.id
-                val format = library.index.songs.firstOrNull { it.id == id }
-                    ?.let { AudioFiles.extension(it.fileName).uppercase() }
-                PlayerScreen(player, playback, format) { navController.popBackStack() }
+                var choosing by rememberSaveable { mutableStateOf(false) }
+                val isFavorite = id != null && id in library.favorites
+                PlayerScreen(
+                    player,
+                    playback,
+                    format = library.track(id)?.let(::technicalInfo),
+                    isFavorite = isFavorite,
+                    onFavorite = { if (id != null) viewModel.setFavorite(id, !isFavorite) },
+                    onAddToPlaylist = { choosing = true },
+                ) { navController.popBackStack() }
+                if (choosing && id != null) {
+                    AddToPlaylistDialog(
+                        library.playlists,
+                        onDismiss = { choosing = false },
+                        onPick = {
+                            viewModel.addToPlaylist(it, id)
+                            choosing = false
+                        },
+                        onCreate = {
+                            viewModel.createPlaylist(it, id)
+                            choosing = false
+                        },
+                    )
+                }
+            }
+            composable("list/{key}") { entry ->
+                val key = entry.arguments?.getString("key")
+                val back: () -> Unit = { navController.popBackStack() }
+                val playlist = library.playlists.firstOrNull { it.id.toString() == key }
+                when {
+                    key == FAVORITES_KEY -> TrackListScreen(
+                        stringResource(R.string.favorites), library.tracks(library.favorites), back, play,
+                        onRemove = { viewModel.setFavorite(it, false) },
+                    )
+                    key == HISTORY_KEY -> TrackListScreen(
+                        stringResource(R.string.recently_played), library.tracks(library.history), back, play,
+                    )
+                    playlist != null -> TrackListScreen(
+                        playlist.name, library.tracks(playlist.trackIds), back, play,
+                        onRemove = { viewModel.removeFromPlaylist(playlist.id, it) },
+                        onDelete = {
+                            viewModel.deletePlaylist(playlist.id)
+                            back()
+                        },
+                    )
+                }
             }
             composable("artist/{id}") { entry ->
                 val id = entry.arguments?.getString("id")

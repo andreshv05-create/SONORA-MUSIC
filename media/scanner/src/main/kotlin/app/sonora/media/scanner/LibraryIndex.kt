@@ -69,7 +69,9 @@ data class LibraryIndex(
         // Sin artista de álbum se agrupa por carpeta para no partir recopilaciones.
         private fun albumKey(track: TrackEntity): String {
             val owner = track.albumArtist?.let { "artist:" + normalize(it) } ?: "dir:" + track.directoryId
-            return normalize(track.album.orEmpty()) + "|" + owner
+            // Nunca se mezclan álbumes de fuentes remotas distintas.
+            val source = if (track.folderUri.startsWith("repo:")) track.folderUri else ""
+            return source + "|" + normalize(track.album.orEmpty()) + "|" + owner
         }
 
         private val marks = Regex("\\p{Mn}+")

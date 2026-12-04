@@ -2,12 +2,10 @@ package app.sonora.media.playback
 
 import android.content.ComponentName
 import android.content.Context
-import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
-import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.Tracks
@@ -15,7 +13,6 @@ import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import app.sonora.core.database.TrackEntity
 import com.google.common.util.concurrent.ListenableFuture
-import java.io.File
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -104,7 +101,7 @@ class PlayerConnection(context: Context) {
         mutableState.update { it.copy(error = null) }
         player.shuffleModeEnabled = shuffle
         val start = if (shuffle) tracks.indices.random() else startIndex.coerceIn(tracks.indices)
-        player.setMediaItems(tracks.map(::mediaItem), start, 0L)
+        player.setMediaItems(tracks.map { it.toMediaItem() }, start, 0L)
         player.prepare()
         player.play()
     }
@@ -177,19 +174,6 @@ class PlayerConnection(context: Context) {
             )
         }
     }
-
-    private fun mediaItem(track: TrackEntity): MediaItem = MediaItem.Builder()
-        .setMediaId(track.id)
-        .setRequestMetadata(MediaItem.RequestMetadata.Builder().setMediaUri(Uri.parse(track.uri)).build())
-        .setMediaMetadata(
-            MediaMetadata.Builder()
-                .setTitle(track.title)
-                .setArtist(track.artist)
-                .setAlbumTitle(track.album)
-                .setArtworkUri(track.artPath?.let { Uri.fromFile(File(it)) })
-                .build(),
-        )
-        .build()
 
     private fun queueItem(item: MediaItem) = QueueItem(
         id = item.mediaId,

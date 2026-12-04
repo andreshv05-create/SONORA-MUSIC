@@ -32,6 +32,8 @@ jobs:
         env:
           SONORA_KEYSTORE_PASSWORD: ${{ secrets.SONORA_KEYSTORE_PASSWORD }}
         run: ./gradlew testDebugUnitTest assembleDebug --stacktrace
+      - name: Mostrar esquema generado por Room
+        run: grep -rh "CREATE TABLE" core/database/build/generated | sed 's/^ *//' | sort -u
       - name: Publicar APK en Releases
         env:
           GH_TOKEN: ${{ github.token }}

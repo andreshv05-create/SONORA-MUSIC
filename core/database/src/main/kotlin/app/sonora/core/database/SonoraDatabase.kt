@@ -4,14 +4,48 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 
 // Al cambiar las entidades: subir la versión y añadir una migración.
-@Database(entities = [FolderEntity::class, TrackEntity::class], version = 1, exportSchema = false)
+@Database(
+    entities = [
+        FolderEntity::class, TrackEntity::class, FavoriteEntity::class, HistoryEntity::class,
+        PlaylistEntity::class, PlaylistEntryEntity::class, RepositoryEntity::class,
+    ],
+    version = 2,
+    exportSchema = false,
+)
 abstract class SonoraDatabase : RoomDatabase() {
     abstract fun libraryDao(): LibraryDao
 
     companion object {
-        fun create(context: Context): SonoraDatabase =
-            Room.databaseBuilder(context, SonoraDatabase::class.java, "sonora.db").build()
+        @Volatile
+        private var instance: SonoraDatabase? = null
+
+        /** Una sola instancia para la interfaz y el servicio de reproducción. */
+        fun get(context: Context): SonoraDatabase = instance ?: synchronized(this) {
+            instance ?: Room.databaseBuilder(context.applicationContext, SonoraDatabase::class.java, "sonora.db")
+                .addMigrations(MIGRATION_1_2)
+                .build()
+                .also { instance = it }
+        }
+
+        private val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                listOf(
+                    "ALTER TABLE tracks ADD COLUMN genre TEXT",
+                    "ALTER TABLE tracks ADD COLUMN sampleRate INTEGER",
+                    "ALTER TABLE tracks ADD COLUMN bitDepth INTEGER",
+                    // Obliga a releer etiquetas para llenar las columnas nuevas.
+                    "UPDATE tracks SET modifiedAt = -1",
+                    "CREATE TABLE IF NOT EXISTS `favorites` (`trackId` TEXT NOT NULL, `addedAt` INTEGER NOT NULL, PRIMARY KEY(`trackId`))",
+                    "CREATE TABLE IF NOT EXISTS `history` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `trackId` TEXT NOT NULL, `playedAt` INTEGER NOT NULL)",
+                    "CREATE TABLE IF NOT EXISTS `playlists` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, `createdAt` INTEGER NOT NULL)",
+                    "CREATE TABLE IF NOT EXISTS `playlist_entries` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `playlistId` INTEGER NOT NULL, `trackId` TEXT NOT NULL, `position` INTEGER NOT NULL)",
+                    "CREATE TABLE IF NOT EXISTS `repositories` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, `description` TEXT NOT NULL, `owner` TEXT NOT NULL, `url` TEXT NOT NULL, `username` TEXT NOT NULL, `authType` TEXT NOT NULL, `secret` TEXT NOT NULL, `allowHttp` INTEGER NOT NULL, `enabled` INTEGER NOT NULL, `lastSyncAt` INTEGER, `lastError` TEXT)",
+                ).forEach(db::execSQL)
+            }
+        }
     }
 }

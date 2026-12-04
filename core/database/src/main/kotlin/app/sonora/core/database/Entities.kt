@@ -32,4 +32,49 @@ data class TrackEntity(
     val modifiedAt: Long,
     val addedAt: Long,
     val artPath: String?,
+    val genre: String? = null,
+    val sampleRate: Int? = null,
+    val bitDepth: Int? = null,
+)
+
+@Entity(tableName = "favorites")
+data class FavoriteEntity(@PrimaryKey val trackId: String, val addedAt: Long)
+
+@Entity(tableName = "history")
+data class HistoryEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val trackId: String,
+    val playedAt: Long,
+)
+
+@Entity(tableName = "playlists")
+data class PlaylistEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val createdAt: Long,
+)
+
+@Entity(tableName = "playlist_entries")
+data class PlaylistEntryEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val playlistId: Long,
+    val trackId: String,
+    val position: Int,
+)
+
+/** Fuente remota. [secret] se guarda cifrado; nunca en claro. */
+@Entity(tableName = "repositories")
+data class RepositoryEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val description: String,
+    val owner: String,
+    val url: String,
+    val username: String,
+    val authType: String,
+    val secret: String,
+    val allowHttp: Boolean,
+    val enabled: Boolean,
+    val lastSyncAt: Long?,
+    val lastError: String?,
 )

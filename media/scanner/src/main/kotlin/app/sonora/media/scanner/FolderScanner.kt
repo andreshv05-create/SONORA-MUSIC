@@ -1,7 +1,10 @@
 package app.sonora.media.scanner
 
 import android.content.Context
+import android.media.MediaExtractor
+import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
+import android.os.Build
 import android.net.Uri
 import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document
@@ -89,6 +92,7 @@ internal class FolderScanner(private val context: Context) {
         try {
             retriever.setDataSource(context, file.uri)
             for (key in KEYS) {
+                if (key == BITS_KEY && Build.VERSION.SDK_INT < 31) continue
                 retriever.extractMetadata(key)?.trim()?.takeIf { it.isNotEmpty() }?.let { tags[key] = it }
             }
             picture = retriever.embeddedPicture
@@ -120,8 +124,30 @@ internal class FolderScanner(private val context: Context) {
             modifiedAt = file.modifiedAt,
             addedAt = addedAt,
             artPath = art,
+            genre = tags[MediaMetadataRetriever.METADATA_KEY_GENRE],
+            sampleRate = sampleRate(file.uri),
+            bitDepth = if (Build.VERSION.SDK_INT >= 31) {
+                tags[MediaMetadataRetriever.METADATA_KEY_BITS_PER_SAMPLE]?.toIntOrNull()
+            } else {
+                null
+            },
         )
         return track to readable
+    }
+
+    private fun sampleRate(uri: Uri): Int? {
+        val extractor = MediaExtractor()
+        return try {
+            extractor.setDataSource(context, uri, null)
+            (0 until extractor.trackCount).firstNotNullOfOrNull { index ->
+                val format = extractor.getTrackFormat(index)
+                if (format.containsKey(MediaFormat.KEY_SAMPLE_RATE)) format.getInteger(MediaFormat.KEY_SAMPLE_RATE) else null
+            }
+        } catch (e: Exception) {
+            null
+        } finally {
+            extractor.release()
+        }
     }
 
     private fun saveArt(bytes: ByteArray): String? = runCatching {
@@ -145,6 +171,9 @@ internal class FolderScanner(private val context: Context) {
             MediaMetadataRetriever.METADATA_KEY_DISC_NUMBER,
             MediaMetadataRetriever.METADATA_KEY_YEAR,
             MediaMetadataRetriever.METADATA_KEY_DURATION,
+            MediaMetadataRetriever.METADATA_KEY_GENRE,
+            MediaMetadataRetriever.METADATA_KEY_BITS_PER_SAMPLE,
         )
+        val BITS_KEY = MediaMetadataRetriever.METADATA_KEY_BITS_PER_SAMPLE
     }
 }

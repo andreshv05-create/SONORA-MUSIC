@@ -4,7 +4,10 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.DocumentsContract
+import app.sonora.core.database.FavoriteEntity
 import app.sonora.core.database.FolderEntity
+import app.sonora.core.database.PlaylistEntity
+import app.sonora.core.database.PlaylistEntryEntity
 import app.sonora.core.database.SonoraDatabase
 import app.sonora.core.database.TrackEntity
 import kotlinx.coroutines.CancellationException
@@ -15,12 +18,15 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+
+data class Playlist(val id: Long, val name: String, val trackIds: List<String>)
 
 data class ScanState(
     val running: Boolean = false,
@@ -35,7 +41,7 @@ data class ScanState(
 /** Único punto de escritura de la biblioteca. Los escaneos sobreviven a la rotación de pantalla. */
 class LibraryRepository(context: Context) {
     private val appContext = context.applicationContext
-    private val dao = SonoraDatabase.create(appContext).libraryDao()
+    private val dao = SonoraDatabase.get(appContext).libraryDao()
     private val scanner = FolderScanner(appContext)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val mutex = Mutex()
@@ -47,6 +53,54 @@ class LibraryRepository(context: Context) {
         .conflate()
         .map { LibraryIndex.from(it) }
         .flowOn(Dispatchers.Default)
+
+    val favorites: Flow<List<String>> = dao.observeFavorites()
+    val history: Flow<List<String>> = dao.observeHistory()
+    val playlists: Flow<List<Playlist>> = combine(dao.observePlaylists(), dao.observePlaylistEntries()) { lists, entries ->
+        val byList = entries.groupBy { it.playlistId }
+        lists.map { list -> Playlist(list.id, list.name, byList[list.id].orEmpty().map { it.trackId }) }
+    }
+
+    init {
+        // Tras actualizar el esquema se releen las etiquetas.
+        scope.launch {
+            if (dao.tracks().any { it.modifiedAt == -1L }) mutex.withLock { scanAll() }
+        }
+    }
+
+    fun setFavorite(trackId: String, favorite: Boolean) {
+        scope.launch {
+            if (favorite) dao.addFavorite(FavoriteEntity(trackId, System.currentTimeMillis()))
+            else dao.removeFavorite(trackId)
+        }
+    }
+
+    fun createPlaylist(name: String, firstTrackId: String? = null) {
+        val clean = name.trim()
+        if (clean.isEmpty()) return
+        scope.launch {
+            val id = dao.createPlaylist(PlaylistEntity(name = clean, createdAt = System.currentTimeMillis()))
+            if (firstTrackId != null) dao.addEntry(PlaylistEntryEntity(playlistId = id, trackId = firstTrackId, position = 0))
+        }
+    }
+
+    fun deletePlaylist(id: Long) {
+        scope.launch {
+            dao.clearPlaylist(id)
+            dao.deletePlaylist(id)
+        }
+    }
+
+    fun addToPlaylist(playlistId: Long, trackId: String) {
+        scope.launch {
+            dao.removeFromPlaylist(playlistId, trackId)
+            dao.addEntry(PlaylistEntryEntity(playlistId = playlistId, trackId = trackId, position = dao.lastPosition(playlistId) + 1))
+        }
+    }
+
+    fun removeFromPlaylist(playlistId: Long, trackId: String) {
+        scope.launch { dao.removeFromPlaylist(playlistId, trackId) }
+    }
 
     fun addFolder(treeUri: Uri) {
         appContext.contentResolver.takePersistableUriPermission(treeUri, Intent.FLAG_GRANT_READ_URI_PERMISSION)

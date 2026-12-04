@@ -2,6 +2,10 @@ package app.sonora.player
 
 import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyRow
+import app.sonora.media.scanner.AudioFiles
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -34,11 +38,13 @@ import app.sonora.media.scanner.Artist
 import app.sonora.media.scanner.ScanState
 
 private enum class Tab(@StringRes val label: Int) {
-    ALBUMS(R.string.tab_albums), SONGS(R.string.tab_songs), ARTISTS(R.string.tab_artists)
+    ALBUMS(R.string.tab_albums), SONGS(R.string.tab_songs), ARTISTS(R.string.tab_artists), LISTS(R.string.tab_lists)
 }
 
 @Composable
-fun LibraryScreen(state: LibraryUiState, scan: ScanState, onAlbum: (String) -> Unit, onArtist: (Artist) -> Unit, onPlay: (List<TrackEntity>, Int) -> Unit) {
+fun LibraryScreen(state: LibraryUiState, scan: ScanState, onAlbum: (String) -> Unit, onArtist: (Artist) -> Unit, onPlay: (List<TrackEntity>, Int) -> Unit, onList: (String) -> Unit, onCreateList: (String) -> Unit) {
+    var format by rememberSaveable { mutableStateOf<String?>(null) }
+    var genre by rememberSaveable { mutableStateOf<String?>(null) }
     var tab by rememberSaveable { mutableStateOf(Tab.ALBUMS) }
     Column(Modifier.fillMaxSize()) {
         Column(
@@ -46,7 +52,7 @@ fun LibraryScreen(state: LibraryUiState, scan: ScanState, onAlbum: (String) -> U
             verticalArrangement = Arrangement.spacedBy(SonoraSpacing.md),
         ) {
             ScreenTitle(stringResource(R.string.nav_library))
-            Row(horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.sm)) {
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.sm)) {
                 Tab.entries.forEach {
                     FilterChip(
                         selected = tab == it,
@@ -76,14 +82,42 @@ fun LibraryScreen(state: LibraryUiState, scan: ScanState, onAlbum: (String) -> U
             ) {
                 items(state.index.albums, key = { it.id }) { AlbumCard(it, { onAlbum(it.id) }) }
             }
-            Tab.SONGS -> LazyColumn(contentPadding = padding, modifier = Modifier.fillMaxSize()) {
-                itemsIndexed(state.index.songs, key = { _, track -> track.id }) { position, track ->
-                    TrackRow(track, showArt = true, onClick = { onPlay(state.index.songs, position) })
+            Tab.SONGS -> {
+                val shown = SongFilter(format, genre).apply(state.index.songs)
+                Column {
+                    FilterRow(state.index.songs.map { AudioFiles.extension(it.fileName) }, format, { it.uppercase() }) { format = it }
+                    FilterRow(state.index.songs.mapNotNull { it.genre }, genre, { it }) { genre = it }
+                    LazyColumn(contentPadding = padding, modifier = Modifier.fillMaxSize()) {
+                        itemsIndexed(shown, key = { _, track -> track.id }) { position, track ->
+                            TrackRow(track, showArt = true, onClick = { onPlay(shown, position) })
+                        }
+                    }
                 }
             }
             Tab.ARTISTS -> LazyColumn(contentPadding = padding, modifier = Modifier.fillMaxSize()) {
                 items(state.index.artists, key = { it.albums.first().id }) { ArtistRow(it) { onArtist(it) } }
             }
+            Tab.LISTS -> ListsTab(state, onList, onCreateList)
+        }
+    }
+}
+
+/** Solo aparece cuando hay al menos dos valores entre los que elegir. */
+@Composable
+private fun FilterRow(values: List<String>, selected: String?, label: (String) -> String, onSelect: (String?) -> Unit) {
+    val options = values.filter { it.isNotBlank() }.distinct().sorted()
+    if (options.size < 2 && selected == null) return
+    LazyRow(
+        contentPadding = PaddingValues(horizontal = SonoraSpacing.lg),
+        horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.sm),
+    ) {
+        items(options) { option ->
+            FilterChip(
+                selected = option == selected,
+                onClick = { onSelect(if (option == selected) null else option) },
+                label = { Text(label(option)) },
+                shape = CircleShape,
+            )
         }
     }
 }

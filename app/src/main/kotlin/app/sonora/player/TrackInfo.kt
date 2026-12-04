@@ -1,0 +1,21 @@
+package app.sonora.player
+
+import app.sonora.core.database.TrackEntity
+import app.sonora.media.scanner.AudioFiles
+import java.util.Locale
+
+/** Solo muestra datos que realmente se leyeron del archivo o entregó el servidor. */
+fun technicalInfo(track: TrackEntity): String = listOfNotNull(
+    AudioFiles.extension(track.fileName).uppercase().ifEmpty { null },
+    track.sampleRate?.let { rate ->
+        if (rate % 1000 == 0) "${rate / 1000} kHz" else String.format(Locale.ROOT, "%.1f kHz", rate / 1000.0)
+    },
+    track.bitDepth?.takeIf { it > 0 }?.let { "$it bit" },
+    track.sizeBytes.takeIf { it > 0 }?.let { String.format(Locale.ROOT, "%.1f MB", it / 1_000_000.0) },
+).joinToString(" · ")
+
+data class SongFilter(val format: String? = null, val genre: String? = null) {
+    fun apply(songs: List<TrackEntity>): List<TrackEntity> = songs.filter {
+        (format == null || AudioFiles.extension(it.fileName) == format) && (genre == null || it.genre == genre)
+    }
+}

@@ -43,4 +43,15 @@
     <string name="nothing_playing">Nothing is playing.</string>
     <string name="unsupported_format">This device does not support the audio format.</string>
     <string name="cannot_play">Could not play. Check that the file is still available.</string>
+    <string name="tab_lists">Lists</string>
+    <string name="favorites">Favorites</string>
+    <string name="recently_played">Recently played</string>
+    <string name="new_playlist">New playlist</string>
+    <string name="song_count">Songs: %1$d</string>
+    <string name="save">Save</string>
+    <string name="cancel">Cancel</string>
+    <string name="add_to_playlist">Add to playlist</string>
+    <string name="delete_playlist">Delete playlist</string>
+    <string name="add_favorite">Add favorite</string>
+    <string name="remove_favorite">Remove favorite</string>
 </resources>

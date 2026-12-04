@@ -43,4 +43,15 @@
     <string name="nothing_playing">No hay nada sonando.</string>
     <string name="unsupported_format">Este dispositivo no admite el formato de audio.</string>
     <string name="cannot_play">No se pudo reproducir. Revisa que el archivo siga disponible.</string>
+    <string name="tab_lists">Listas</string>
+    <string name="favorites">Favoritos</string>
+    <string name="recently_played">Escuchado recientemente</string>
+    <string name="new_playlist">Nueva lista</string>
+    <string name="song_count">Canciones: %1$d</string>
+    <string name="save">Guardar</string>
+    <string name="cancel">Cancelar</string>
+    <string name="add_to_playlist">Añadir a lista</string>
+    <string name="delete_playlist">Borrar lista</string>
+    <string name="add_favorite">Marcar favorito</string>
+    <string name="remove_favorite">Quitar favorito</string>
 </resources>

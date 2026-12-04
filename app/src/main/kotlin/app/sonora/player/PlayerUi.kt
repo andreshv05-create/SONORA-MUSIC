@@ -23,6 +23,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
@@ -125,7 +126,15 @@ fun MiniPlayer(player: PlayerConnection, state: PlayerState, onOpen: () -> Unit)
 }
 
 @Composable
-fun PlayerScreen(player: PlayerConnection, state: PlayerState, format: String?, onClose: () -> Unit) {
+fun PlayerScreen(
+    player: PlayerConnection,
+    state: PlayerState,
+    format: String?,
+    isFavorite: Boolean,
+    onFavorite: () -> Unit,
+    onAddToPlaylist: () -> Unit,
+    onClose: () -> Unit,
+) {
     var showQueue by rememberSaveable { mutableStateOf(false) }
     val item = state.current
     Column(Modifier.fillMaxSize().padding(horizontal = SonoraSpacing.xl)) {
@@ -170,6 +179,12 @@ fun PlayerScreen(player: PlayerConnection, state: PlayerState, format: String?, 
         Text(item.artist ?: stringResource(R.string.unknown_artist), color = SonoraColors.TextSecondary)
         format?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = SonoraColors.TextSecondary) }
         state.error?.let { Text(problemText(it), color = SonoraColors.Error) }
+        Row(horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.sm)) {
+            TextButton(onClick = onFavorite) {
+                Text(stringResource(if (isFavorite) R.string.remove_favorite else R.string.add_favorite))
+            }
+            TextButton(onClick = onAddToPlaylist) { Text(stringResource(R.string.add_to_playlist)) }
+        }
         SeekBar(player, state)
         Row(
             Modifier.fillMaxWidth().padding(bottom = SonoraSpacing.xl),
