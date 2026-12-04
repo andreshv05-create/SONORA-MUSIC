@@ -97,6 +97,9 @@ def playing():
             return
         time.sleep(1)
     screenshot("sin-reproduccion")
+    print("En pantalla:", [n.get("text") for n in nodes() if n.get("text")])
+    log = shell("logcat -d -t 400", check=False)
+    print("\n".join(l for l in log.splitlines() if re.search("ExoPlayer|sonora|Exception", l))[-6000:])
     raise AssertionError("El reproductor no llegó a reproducir")
 
 
@@ -193,7 +196,8 @@ def search(query):
     tap(field)
     shell("input keyevent 123")  # al final del texto
     shell("input keyevent " + " ".join(["67"] * 30))
-    shell("input text " + query.replace(" ", "%s"))
+    # En minúsculas para no confundir el campo con el título de la canción.
+    shell("input text " + query.lower().replace(" ", "%s"))
     shell("input keyevent 111")
     time.sleep(2)
 
