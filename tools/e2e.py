@@ -99,6 +99,53 @@ def step(name):
     print(f"--- {name}", flush=True)
 
 
+def any_case(value, **options):
+    wanted = value.lower()
+    return find(
+        lambda n: wanted in (n.get("text", "").lower(), n.get("content-desc", "").lower()), **options
+    )
+
+
+def local_formats():
+    shell("mkdir -p /sdcard/Music/Prueba")
+    for name in sorted(os.listdir("/tmp/local")):
+        adb("push", f"/tmp/local/{name}", f"/sdcard/Music/Prueba/{name}")
+    tap(any_case("Settings"))
+    tap(text("Add folder", scroll=True))
+    time.sleep(3)
+    screenshot("7-selector")
+    if not any(n.get("text") == "Music" for n in nodes()):
+        tap(any_case("Show roots"))
+        tap(find(lambda n: "sdk" in n.get("text", "").lower()))
+    tap(text("Music", scroll=True))
+    tap(text("Prueba"))
+    tap(any_case("Use this folder"))
+    tap(any_case("Allow"))
+    time.sleep(10)
+    alive()
+    tap(any_case("Library"))
+    tap(any_case("Songs"))
+    results = {}
+    for kind in ("flac", "wav", "mp3", "aac", "alac", "opus", "vorbis"):
+        title = f"Local {kind}"
+        shell("input swipe 500 700 500 1900 100")
+        shell("input swipe 500 700 500 1900 100")
+        time.sleep(1)
+        tap(text(title, scroll=True))
+        time.sleep(4)
+        shown = [n.get("text", "") for n in nodes()]
+        state = shell("dumpsys media_session")
+        failed = any(t.startswith(("This device does not support", "Could not play")) for t in shown)
+        ok = not failed and bool(re.search(r"state=(PLAYING\(3\)|3,)", state))
+        results[kind] = "reproduce" if ok else "NO reproduce"
+        screenshot(f"formato-{kind}")
+        print(f"FORMATO {kind}: {results[kind]}", flush=True)
+    alive()
+    # ALAC depende de los decodificadores de cada dispositivo: se informa sin exigirlo.
+    bad = [k for k, v in results.items() if v != "reproduce" and k != "alac"]
+    assert not bad, f"Formatos que fallaron: {bad}"
+
+
 def main(old_apk, new_apk):
     shell("settings put secure show_ime_with_hard_keyboard 0", check=False)
 
@@ -152,10 +199,18 @@ def main(old_apk, new_apk):
     text("Remove favorite")
     screenshot("5-reproductor")
 
+    step("carpeta local y formatos")
+    local_formats()
+
     step("la cola sobrevive al cierre")
+    tap(any_case("Home"))
+    tap(any_case("Library"))
+    tap(any_case("Songs"))
+    tap(text("Tono mp3", scroll=True))
+    playing()
     shell(f"am force-stop {APP}")
     launch()
-    text("Tono flac")
+    text("Tono mp3")
     alive()
     screenshot("6-cola-restaurada")
     print("TODO CORRECTO")

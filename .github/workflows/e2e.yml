@@ -37,6 +37,18 @@ jobs:
             -e ND_DEVAUTOCREATEADMINPASSWORD="$SONORA_TEST_PASSWORD" -e ND_ENABLEINSIGHTSCOLLECTOR=false \
             deluan/navidrome:latest
           for i in $(seq 1 60); do curl -sf http://127.0.0.1:4533/ping && break; sleep 2; done
+      - name: Archivos locales en cada formato
+        run: |
+          mkdir -p /tmp/local
+          make() { ffmpeg -loglevel error -f lavfi -i sine=frequency=330:duration=60 -ar 48000 "${@:3}" \
+            -metadata title="Local $1" -metadata artist=Local -metadata album=Archivos "/tmp/local/$1.$2"; }
+          make flac flac
+          make wav wav
+          make mp3 mp3
+          make aac m4a -c:a aac
+          make alac m4a -c:a alac
+          make opus opus
+          make vorbis ogg -c:a libvorbis
       - name: Habilitar KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
