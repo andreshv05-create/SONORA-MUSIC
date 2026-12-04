@@ -22,11 +22,13 @@
     <string name="scan_failed">Could not read: %1$s. Your previous library was kept.</string>
     <string name="scan_unreadable">Files without readable tags: %1$d</string>
     <string name="search_hint">Song, album or artist</string>
-    <string name="no_results">No results.</string>
+    <string name="no_results">No results in your library.</string>
     <string name="music_folders">Music folders</string>
     <string name="no_folders">You have not added any folders yet.</string>
     <string name="remove">Remove</string>
     <string name="rescan">Rescan</string>
     <string name="remove_note">Removing a folder does not delete your files.</string>
     <string name="back">Back</string>
+    <string name="search_in_services">Search other services (opens outside SONORA)</string>
+    <string name="cannot_open">No app can open this link.</string>
 </resources>

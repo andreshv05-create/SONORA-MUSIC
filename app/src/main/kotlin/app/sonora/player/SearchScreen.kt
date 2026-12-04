@@ -12,6 +12,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.material3.AssistChip
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -44,6 +47,7 @@ fun SearchScreen(state: LibraryUiState, onAlbum: (String) -> Unit, onArtist: (Ar
                 shape = CircleShape,
                 modifier = Modifier.fillMaxWidth(),
             )
+            if (query.isNotBlank()) ExternalSearchRow(query)
             if (query.isNotBlank() && results.songs.isEmpty() && results.albums.isEmpty() && results.artists.isEmpty()) {
                 Text(stringResource(R.string.no_results), color = SonoraColors.TextSecondary)
             }
@@ -74,6 +78,25 @@ fun SearchScreen(state: LibraryUiState, onAlbum: (String) -> Unit, onArtist: (Ar
                 items(results.songs, key = { "song-" + it.id }) { TrackRow(it, showArt = true) }
             }
         }
+    }
+}
+
+@Composable
+private fun ExternalSearchRow(query: String) {
+    val uriHandler = LocalUriHandler.current
+    var failed by remember { mutableStateOf(false) }
+    Column(verticalArrangement = Arrangement.spacedBy(SonoraSpacing.xs)) {
+        Text(stringResource(R.string.search_in_services), color = SonoraColors.TextSecondary)
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.sm)) {
+            items(ExternalSearch.entries.toList()) { service ->
+                AssistChip(
+                    onClick = { failed = runCatching { uriHandler.openUri(service.url(query)) }.isFailure },
+                    label = { Text(service.label) },
+                    shape = CircleShape,
+                )
+            }
+        }
+        if (failed) Text(stringResource(R.string.cannot_open), color = SonoraColors.Error)
     }
 }
 

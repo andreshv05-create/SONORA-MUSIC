@@ -22,11 +22,13 @@
     <string name="scan_failed">No se pudo leer: %1$s. Tu biblioteca anterior se conserva.</string>
     <string name="scan_unreadable">Archivos sin etiquetas legibles: %1$d</string>
     <string name="search_hint">Canción, álbum o artista</string>
-    <string name="no_results">Sin resultados.</string>
+    <string name="no_results">En tu biblioteca no hay resultados.</string>
     <string name="music_folders">Carpetas de música</string>
     <string name="no_folders">Todavía no has agregado carpetas.</string>
     <string name="remove">Quitar</string>
     <string name="rescan">Volver a escanear</string>
     <string name="remove_note">Quitar una carpeta no borra tus archivos.</string>
     <string name="back">Atrás</string>
+    <string name="search_in_services">Buscar en otros servicios (se abre fuera de SONORA)</string>
+    <string name="cannot_open">No hay una aplicación para abrir el enlace.</string>
 </resources>
