@@ -200,6 +200,8 @@ def main(old_apk, new_apk):
     screenshot("5-reproductor")
 
     step("carpeta local y formatos")
+    shell("input keyevent 4")  # sale del reproductor a pantalla completa
+    time.sleep(2)
     local_formats()
 
     step("la cola sobrevive al cierre")
