@@ -376,7 +376,9 @@ def main(old_apk, new_apk):
     tap(text("Add 1 repositories", scroll=True))
     time.sleep(5)
     alive()
-    containing("Index", scroll=True)
+    # La lista va por nombre y el índice (nombre = host) queda arriba.
+    scroll_top()
+    containing("Index · ", scroll=True)
     text("Export repositories", scroll=True)
     screenshot("indice")
 
