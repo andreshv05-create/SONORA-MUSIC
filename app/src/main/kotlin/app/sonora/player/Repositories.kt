@@ -429,7 +429,7 @@ fun RepositoryFormScreen(initial: RepositoryForm, manager: RepositoryManager, on
         verticalArrangement = Arrangement.spacedBy(SonoraSpacing.md),
     ) {
         TextButton(onClick = onClose) { Text(stringResource(R.string.back)) }
-        ScreenTitle(stringResource(if (form.id == 0L) R.string.add_repository else R.string.edit))
+        ScreenTitle(stringResource(if (form.id == 0L) R.string.new_repository else R.string.edit))
         Field(R.string.repository_url, form.url, KeyboardType.Uri) { text ->
             val invite = Invite.parse(text)
             update(

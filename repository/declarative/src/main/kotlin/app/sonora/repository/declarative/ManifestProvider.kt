@@ -23,12 +23,12 @@ import app.sonora.repository.api.TrackRef
 import app.sonora.repository.api.UrlPolicy
 import app.sonora.repository.api.implemented
 import app.sonora.repository.api.parseObject
-import app.sonora.repository.api.systemResolver
 import app.sonora.repository.api.text
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 import org.json.JSONTokener
+import java.net.URI
 
 /**
  * Manifiesto SONORA: un servidor propio describe **con datos** cómo leer su API REST
@@ -63,7 +63,7 @@ internal class Manifest(
 class ManifestSource(
     config: SourceConfig,
     http: HttpClient,
-    resolve: Resolver = systemResolver,
+    resolve: Resolver = http.resolve,
 ) : DocumentContext(config, http, resolve), CatalogSource, ArtworkSource, StreamingSource, DownloadSource {
 
     private var cached: Manifest? = null
@@ -119,9 +119,14 @@ class ManifestSource(
 
     /** Las consultas de la API solo pueden ir al mismo servidor que publica el manifiesto. */
     private fun endpoint(base: String, reference: String): String {
-        val url = checked(base, reference)
-        if (!UrlPolicy.sameOrigin(base, url)) throw SourceException(Problem.BLOCKED_ADDRESS)
-        return url
+        // El origen se compara antes de resolver nombres: otro servidor ni siquiera se consulta.
+        val absolute = try {
+            URI(base).resolve(reference).toString()
+        } catch (e: IllegalArgumentException) {
+            throw SourceException(Problem.BAD_ADDRESS)
+        }
+        if (!UrlPolicy.sameOrigin(base, absolute)) throw SourceException(Problem.BLOCKED_ADDRESS)
+        return checked(base, reference)
     }
 
     override fun catalog(page: String?): TrackPage {

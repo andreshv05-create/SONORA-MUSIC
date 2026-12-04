@@ -17,7 +17,6 @@ import app.sonora.repository.api.TrackPage
 import app.sonora.repository.api.TrackRef
 import app.sonora.repository.api.UrlPolicy
 import app.sonora.repository.api.implemented
-import app.sonora.repository.api.systemResolver
 
 /** Lo que se lee de una lista o feed, antes de validar sus direcciones. */
 class Parsed(val info: SourceInfo, val entries: List<Entry>)
@@ -32,7 +31,7 @@ class PlaylistSource(
     config: SourceConfig,
     http: HttpClient,
     private val parse: (Probe) -> Parsed,
-    resolve: Resolver = systemResolver,
+    resolve: Resolver = http.resolve,
 ) : DocumentContext(config, http, resolve), CatalogSource, ArtworkSource, StreamingSource {
 
     private fun read(): Pair<String, Parsed> {

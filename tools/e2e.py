@@ -173,19 +173,36 @@ def allow_http():
     tap(find(lambda n: n.get("checkable") == "true" and abs(middle(n)[1] - label[1]) < 60))
 
 
-def add_repository(url, kind, password, name):
+def scroll_top():
+    for _ in range(3):
+        shell("input swipe 500 900 500 2000 150")
+    time.sleep(1)
+
+
+def analyze(url, http=True):
+    """Abre «Agregar repositorio», pega la dirección y pulsa Analizar."""
     tap(any_case("Sources"))
     tap(text("+ Add repository", scroll=True))
     tap(text("URL or invite"))
     shell(f"input text {url}")
     shell("input keyevent 111")
-    if password:
-        fill_password()
-    allow_http()
-    tap(text("Test connection", scroll=True))
+    if http:
+        allow_http()
+    tap(text("Analyze", scroll=True))
+
+
+def expect_and_close(message, name):
+    containing(message, scroll=True)
+    screenshot(name)
+    alive()
+    shell("input keyevent 4")
+    time.sleep(2)
+
+
+def confirm(kind, name):
     text(f"Type: {kind}", scroll=True)
-    screenshot(f"prueba-{name}")
-    tap(text("Save repository", scroll=True))
+    screenshot(f"vista-previa-{name}")
+    tap(text("Add repository", scroll=True))
     time.sleep(8)
     alive()
 
@@ -240,9 +257,9 @@ def main(old_apk, new_apk):
     allow_http()
     tap(text("Test connection", scroll=True))
     text("Connection successful", scroll=True)
-    tap(text("Save", scroll=True))
+    tap(text("Save repository", scroll=True))
     time.sleep(8)
-    assert database_version() == 2
+    assert database_version() == 3
 
     step("actualizar conserva el servidor")
     adb("install", "-r", new_apk)
@@ -252,24 +269,63 @@ def main(old_apk, new_apk):
     tap(any_case("Sources"))
     containing("Songs: 3", scroll=True, wait=60)
     text("Connected", scroll=True)
-    assert database_version() == 3, "La migración no se aplicó"
+    assert database_version() == 4, "La migración no se aplicó"
     screenshot("1-actualizada")
 
     step("la invitación solo rellena el formulario")
     shell(f"am start -a android.intent.action.VIEW -d '{link}' {APP}")
     text("http://10.0.2.2:4533")
-    text("Add repository")
+    text("New repository")
     shell("input keyevent 4")
     time.sleep(2)
 
-    step("agregar catálogo JSON por URL")
-    add_repository("http://10.0.2.2:8800/feed.json", "Catálogo JSON (JSON Feed)", False, "feed")
+    step("URL sin extensión y con redirección")
+    analyze("http://10.0.2.2:8800/corto")
+    confirm("Catálogo JSON (JSON Feed)", "feed")
     text("2 active", wait=60)
 
-    step("agregar Jellyfin por URL")
-    add_repository("http://10.0.2.2:8096", "Jellyfin", True, "jellyfin")
-    text("3 active", wait=90)
+    step("repositorio duplicado")
+    analyze("http://10.0.2.2:8800/corto")
+    expect_and_close("You already added this repository", "duplicado")
+
+    step("URL inválida, inaccesible e incompatible")
+    analyze("file:///sdcard/x", http=False)
+    expect_and_close("address is not valid", "invalida")
+    analyze("http://10.0.2.2:9/nada")
+    expect_and_close("Could not reach the server", "inaccesible")
+    analyze("http://10.0.2.2:8800/web")
+    expect_and_close("This is a web page", "pagina-web")
+
+    step("API REST con manifiesto y token")
+    analyze("http://10.0.2.2:8800/api/manifest")
+    containing("asks for an account", scroll=True)
+    scroll_top()
+    tap(text("API key", scroll=True))
+    # El primer «API key» es el selector; el último, el campo.
+    fields = [n for n in nodes() if n.get("text") == "API key"]
+    tap(middle(fields[-1]))
+    shell(f"input text {os.environ['SONORA_TEST_PASSWORD']}")
+    shell("input keyevent 111")
+    tap(text("Analyze", scroll=True))
+    confirm("API REST con manifiesto", "api")
+    text("3 active", wait=60)
+
+    step("servidor que pide cuenta (Jellyfin)")
+    analyze("http://10.0.2.2:8096")
+    containing("asks for an account", scroll=True)
+    scroll_top()
+    fill_password()
+    tap(text("Analyze", scroll=True))
+    confirm("Jellyfin", "jellyfin")
+    text("4 active", wait=90)
     screenshot("2-repositorios")
+
+    step("el buscador muestra calidad y disponibilidad")
+    search("Api opus")
+    containing("Play and download", scroll=True)
+    tap(text("Api opus", scroll=True))
+    playing()
+    shell("input keyevent 4")
 
     step("streaming del catálogo y descarga")
     search("Feed mp3")
@@ -297,7 +353,7 @@ def main(old_apk, new_apk):
 
     step("sin servidores, lo descargado sigue sonando")
     subprocess.run(["docker", "stop", "navidrome", "jellyfin"], check=True)
-    subprocess.run(["pkill", "-f", "http.server"], check=True)
+    subprocess.run(["pkill", "-f", "test_server.py"], check=True)
     for title in ("Feed mp3", "Tono flac"):
         shell(f"am force-stop {APP}")
         launch()

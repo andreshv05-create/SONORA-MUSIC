@@ -10,6 +10,7 @@ import app.sonora.repository.api.HttpResponse
 import app.sonora.repository.api.Problem
 import app.sonora.repository.api.ProviderRegistry
 import app.sonora.repository.api.Rejection
+import app.sonora.repository.api.Resolver
 import app.sonora.repository.api.SourceConfig
 import app.sonora.repository.api.UrlPolicy
 import java.io.IOException
@@ -40,7 +41,10 @@ class AnalyzerTest {
         allowHttp: Boolean = false,
     ): Analysis {
         val site = pages.toMap()
-        val http = HttpClient { request ->
+        val resolve: Resolver = { host ->
+            listOf(InetAddress.getByName(if (host == "interno.test") "192.168.1.1" else "93.184.216.34"))
+        }
+        val http = HttpClient(resolve) { request ->
             requests += request
             if (request.url.startsWith("https://down.test")) throw IOException("sin red")
             val page = site[request.url] ?: Page(status = 404)
@@ -52,9 +56,7 @@ class AnalyzerTest {
             }
             HttpResponse(status, headers, page.body.byteInputStream())
         }
-        val analyzer = Analyzer(ProviderRegistry.installed(), http) { host ->
-            listOf(InetAddress.getByName(if (host == "interno.test") "192.168.1.1" else "93.184.216.34"))
-        }
+        val analyzer = Analyzer(ProviderRegistry.installed(), http)
         return analyzer.analyze(SourceConfig(url, username, secret, auth, allowHttp))
     }
 

@@ -99,7 +99,7 @@ object Documents {
 open class DocumentContext(
     protected val config: SourceConfig,
     protected val http: HttpClient,
-    private val resolve: Resolver = systemResolver,
+    private val resolve: Resolver = http.resolve,
 ) {
     // Evita resolver el mismo host miles de veces.
     private val hosts = HashMap<String, List<InetAddress>>()

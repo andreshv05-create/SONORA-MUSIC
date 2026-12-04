@@ -56,7 +56,11 @@ object UrlConnectionTransport : HttpTransport {
 }
 
 /** Errores uniformes, límite de tamaño y de peticiones simultáneas. Los mensajes nunca incluyen la dirección. */
-class HttpClient(private val transport: HttpTransport = UrlConnectionTransport) {
+class HttpClient(
+    /** Cómo se resuelven los nombres al validar direcciones; las pruebas lo sustituyen. */
+    val resolve: Resolver = systemResolver,
+    private val transport: HttpTransport = UrlConnectionTransport,
+) {
     private val slots = Semaphore(MAX_CONCURRENT)
 
     /**

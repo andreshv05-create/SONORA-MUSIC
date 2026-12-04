@@ -160,4 +160,5 @@
     <string name="available_download">Play and download</string>
     <string name="available_stream">Play only</string>
     <string name="repositories_note">Paste the URL of a Subsonic/Navidrome or Jellyfin server, a JSON Feed catalog, a SONORA manifest, an index, or an RSS feed, XSPF or M3U playlist. Only use music you have the right to listen to.</string>
+    <string name="new_repository">New repository</string>
 </resources>

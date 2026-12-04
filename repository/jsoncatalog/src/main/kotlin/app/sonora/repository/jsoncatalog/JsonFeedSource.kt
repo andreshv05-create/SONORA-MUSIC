@@ -10,7 +10,6 @@ import app.sonora.repository.api.Documents
 import app.sonora.repository.api.DownloadSource
 import app.sonora.repository.api.Probe
 import app.sonora.repository.api.Resolver
-import app.sonora.repository.api.systemResolver
 import app.sonora.repository.api.HttpClient
 import app.sonora.repository.api.Problem
 import app.sonora.repository.api.ProviderFactory
@@ -58,7 +57,7 @@ class JsonFeedProvider : ProviderFactory {
 class JsonFeedSource(
     config: SourceConfig,
     http: HttpClient,
-    resolve: Resolver = systemResolver,
+    resolve: Resolver = http.resolve,
 ) : DocumentContext(config, http, resolve), CatalogSource, ArtworkSource, StreamingSource, DownloadSource {
 
     override fun connect(): SourceInfo {

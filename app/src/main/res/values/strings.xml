@@ -160,4 +160,5 @@
     <string name="available_download">Reproducir y descargar</string>
     <string name="available_stream">Solo reproducir</string>
     <string name="repositories_note">Pega la URL de un servidor Subsonic/Navidrome o Jellyfin, un catálogo JSON Feed, un manifiesto SONORA, un índice, o un feed RSS, lista XSPF o M3U. Usa solo música que tengas derecho a escuchar.</string>
+    <string name="new_repository">Nuevo repositorio</string>
 </resources>

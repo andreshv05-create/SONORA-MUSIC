@@ -46,7 +46,7 @@ sealed interface Analysis {
 class Analyzer(
     private val registry: ProviderRegistry,
     private val http: HttpClient,
-    private val resolve: Resolver = systemResolver,
+    private val resolve: Resolver = http.resolve,
 ) {
     /** [config] trae la dirección tal como la escribió el usuario. [type] vacío = automático. */
     fun analyze(config: SourceConfig, type: String = ""): Analysis = try {
