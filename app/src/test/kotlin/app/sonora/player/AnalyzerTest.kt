@@ -227,6 +227,59 @@ class AnalyzerTest {
     }
 
     @Test
+    fun unknownJsonWithAudioLinksIsUnderstood() {
+        val text = """{"title":"Mi sello","result":{"canciones":[
+            {"trackName":"Uno","artist":{"name":"Ana"},"album":"Disco","file":"audio/1.flac","art":1},
+            {"trackName":"Dos","artist":{"name":"Eva"},"file":"audio/2.mp3?v=3"}]}}"""
+        val result = found(analyze("https://a.test/datos", "https://a.test/datos" to Page(text)))
+        assertEquals("autojson" to "Mi sello", result.factory.type to result.info.name)
+        assertEquals(listOf("Uno", "Dos"), result.tracks.map { it.title })
+        assertEquals(listOf("Ana", "Eva"), result.tracks.map { it.artist })
+        assertEquals("https://a.test/audio/1.flac", result.tracks[0].locator)
+        assertTrue(Capability.DOWNLOAD !in result.capabilities)
+        assertTrue(result.tracks.none { it.downloadable })
+    }
+
+    @Test
+    fun unknownJsonWithoutTitlesUsesTheFileName() {
+        val text = """[{"src":"Mi%20tema.opus"}]"""
+        val result = found(analyze("https://a.test/l", "https://a.test/l" to Page(text)))
+        assertEquals("Mi tema", result.tracks.single().title)
+    }
+
+    @Test
+    fun webPageWithAudioLinksIsUnderstood() {
+        val html = """<html><head><title>Carpeta &amp; música</title></head><body>
+            <a href="../">..</a> <a href="01%20Intro.flac">01 Intro.flac</a>
+            <a href="/x/dos.mp3"><b>Segunda</b></a> <audio src="tres.ogg"></audio> <a href="foto.jpg">foto</a>
+            <a href="https://api.deezer.com/a.mp3">no</a></body></html>"""
+        val url = "https://a.test/musica/"
+        val result = found(analyze(url, url to Page(html, "text/html")))
+        assertEquals("web" to "Carpeta & música", result.factory.type to result.info.name)
+        assertEquals(listOf("01 Intro", "Segunda", "tres"), result.tracks.map { it.title })
+        assertEquals("https://a.test/musica/01%20Intro.flac", result.tracks[0].locator)
+        assertTrue(Capability.DOWNLOAD !in result.capabilities)
+    }
+
+    @Test
+    fun guessingIsNotAppliedToCommercialServices() {
+        val url = "https://open.spotify.com/x"
+        val html = """<html><a href="https://a.test/1.mp3">uno</a></html>"""
+        val result = analyze(url, url to Page(html, "text/html"))
+        assertEquals(Rejection.COMMERCIAL_SERVICE, (result as Analysis.Rejected).reason)
+    }
+
+    @Test
+    fun atomFeedWithAudio() {
+        val atom = """<?xml version="1.0"?><feed xmlns="http://www.w3.org/2005/Atom"><title>Radio</title>
+            <author><name>Eva</name></author><entry><id>1</id><title>Uno</title>
+            <link rel="enclosure" type="audio/mpeg" href="1.mp3" length="10"/></entry></feed>"""
+        val result = found(analyze("https://a.test/atom", "https://a.test/atom" to Page(atom, "application/atom+xml")))
+        assertEquals("atom", result.factory.type)
+        assertEquals(listOf("Uno", "Eva"), result.tracks.single().let { listOf(it.title, it.artist) })
+    }
+
+    @Test
     fun manifestCannotQueryAnotherServer() {
         val other = manifest.replace("api/tracks", "https://otro.test/api")
         val result = analyze("https://a.test/m", "https://a.test/m" to Page(other))

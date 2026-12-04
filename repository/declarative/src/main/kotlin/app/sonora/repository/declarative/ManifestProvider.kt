@@ -28,6 +28,7 @@ import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 import org.json.JSONTokener
+import java.net.URLDecoder
 
 /**
  * Manifiesto SONORA: un servidor propio describe **con datos** cómo leer su API REST
@@ -59,7 +60,7 @@ internal class Manifest(
     val fields: Map<String, String>,
 )
 
-class ManifestSource(
+open class ManifestSource(
     config: SourceConfig,
     http: HttpClient,
     resolve: Resolver = http.resolve,
@@ -78,7 +79,7 @@ class ManifestSource(
 
     private fun manifest(): Manifest = cached ?: read().also { cached = it }
 
-    private fun read(): Manifest {
+    internal open fun read(): Manifest {
         val probe = document(config.url)
         val root = parseObject(probe.text)
         if (root.optInt("sonora_manifest") != 1) throw SourceException(Problem.NOT_RECOGNIZED)
@@ -159,7 +160,8 @@ class ManifestSource(
         val album = string("album")
         return RemoteTrack(
             id = id,
-            title = string("title") ?: id,
+            // Sin campo de título (fuente deducida) se usa el nombre del archivo.
+            title = string("title")?.takeIf { manifest.fields["title"] != manifest.fields["url"] } ?: fileName(url),
             quality = AudioQuality(
                 format = string("format", 8)?.lowercase()?.takeIf { it in Documents.AUDIO }
                     ?: Documents.audioFormat(string("format", 40).orEmpty(), url),
@@ -199,6 +201,12 @@ class ManifestSource(
             "license", "download",
         )
     }
+}
+
+internal fun fileName(url: String): String {
+    val name = url.substringBefore('?').trimEnd('/').substringAfterLast('/')
+    val decoded = runCatching { URLDecoder.decode(name.replace("+", "%2B"), "UTF-8") }.getOrDefault(name)
+    return decoded.substringBeforeLast('.').ifBlank { url }
 }
 
 /** Ruta con puntos, por ejemplo `data.items.0.name`. Vacía = el propio documento. Nada de expresiones. */

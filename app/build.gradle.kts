@@ -19,7 +19,7 @@ android {
         minSdk = 27
         targetSdk = 36
         versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toInt() ?: 1
-        versionName = "0.8.0"
+        versionName = "0.9.0"
     }
     signingConfigs {
         if (keystorePath != null) {

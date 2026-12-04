@@ -1,3 +1,5 @@
 app.sonora.repository.openformats.M3uProvider
 app.sonora.repository.openformats.XspfProvider
 app.sonora.repository.openformats.RssProvider
+app.sonora.repository.openformats.AtomProvider
+app.sonora.repository.openformats.WebPageProvider

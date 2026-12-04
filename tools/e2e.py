@@ -366,6 +366,18 @@ def main(old_apk, new_apk):
         playing()
         alive()
 
+    step("JSON desconocido y página con enlaces, solo con la URL")
+    for path, kind, title in (
+        ("raro", "JSON detectado automáticamente", "Deducida flac"),
+        ("carpeta", "Página con enlaces de audio", "Pagina mp3"),
+    ):
+        analyze(f"http://10.0.2.2:8800/{path}")
+        confirm(kind, path)
+        search(title)
+        tap(text(title, scroll=True))
+        playing()
+        alive()
+
     step("catálogo sin audio se rechaza")
     analyze("http://10.0.2.2:8800/mudo")
     expect_and_close("none of the first songs delivers audio", "sin-audio")

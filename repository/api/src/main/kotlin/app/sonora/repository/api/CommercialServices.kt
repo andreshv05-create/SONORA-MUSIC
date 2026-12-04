@@ -1,10 +1,10 @@
-package app.sonora.extension
+package app.sonora.repository.api
 
 import java.net.URI
 
 /**
  * Dominios de servicios comerciales: solo se usan mediante un proveedor nativo oficial, nunca desde una
- * extensión. No puede cubrir intermediarios desconocidos.
+ * extensión ni desde una fuente deducida automáticamente. No puede cubrir intermediarios desconocidos.
  */
 object CommercialServices {
     private val DOMAINS = listOf(

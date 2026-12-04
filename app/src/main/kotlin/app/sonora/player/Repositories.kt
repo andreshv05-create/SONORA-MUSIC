@@ -422,6 +422,7 @@ private fun rejectionMessage(reason: Rejection): Int = when (reason) {
     Rejection.HLS_STREAM -> R.string.rejected_hls
     Rejection.NO_AUDIO -> R.string.rejected_no_audio
     Rejection.AUDIO_UNAVAILABLE -> R.string.rejected_audio_unavailable
+    Rejection.COMMERCIAL_SERVICE -> R.string.rejected_commercial
 }
 
 /** La contraseña vive solo en memoria mientras se edita; no se guarda en el estado de la actividad. */
@@ -585,6 +586,8 @@ fun RepositoryFormScreen(initial: RepositoryForm, manager: RepositoryManager, on
     }
 }
 
+private val USER_FUNCTIONS = setOf(Capability.SEARCH, Capability.ARTWORK, Capability.STREAM, Capability.DOWNLOAD)
+
 @Composable
 private fun Preview(found: Analysis.Found, enabled: Boolean, onAdd: () -> Unit) {
     Card {
@@ -594,6 +597,11 @@ private fun Preview(found: Analysis.Found, enabled: Boolean, onAdd: () -> Unit) 
         found.info.version?.let { Text(stringResource(R.string.info_version, it)) }
         Text(stringResource(R.string.info_capabilities, capabilityList(found.capabilities)))
         if (Capability.STREAM !in found.capabilities) Text(stringResource(R.string.metadata_only))
+        val missing = USER_FUNCTIONS - found.capabilities
+        if (missing.isNotEmpty()) {
+            Text(stringResource(R.string.info_missing, capabilityList(missing)), color = SonoraColors.TextSecondary)
+        }
+        if (found.factory.isGuess) Text(stringResource(R.string.guessed_source), color = SonoraColors.TextSecondary)
         Text(
             stringResource(if (found.complete) R.string.song_count else R.string.song_count_more, found.tracks.size),
         )

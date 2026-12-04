@@ -7,7 +7,7 @@ import org.json.JSONTokener
 
 /** Por qué una dirección no sirve como repositorio. */
 enum class Rejection {
-    PROBLEM, WEB_PAGE, EXTENSIONS, UNKNOWN_JSON, UNKNOWN_FORMAT, BINARY_FILE, HLS_STREAM, NO_AUDIO, AUDIO_UNAVAILABLE,
+    PROBLEM, WEB_PAGE, EXTENSIONS, UNKNOWN_JSON, UNKNOWN_FORMAT, BINARY_FILE, HLS_STREAM, NO_AUDIO, AUDIO_UNAVAILABLE, COMMERCIAL_SERVICE,
 }
 
 sealed interface Analysis {
@@ -112,6 +112,19 @@ class Analyzer(
             }
         }
 
+        // Último recurso: deducir la estructura de lo que respondió.
+        probe?.let { found ->
+            recognized(found, guess = true)?.let {
+                if (CommercialServices.matches(found.url) || CommercialServices.matches(address)) {
+                    return Analysis.Rejected(Rejection.COMMERCIAL_SERVICE)
+                }
+                if (config.auth != AuthMethod.NONE && !UrlPolicy.sameOrigin(address, found.url)) {
+                    return Analysis.Moved(found.url)
+                }
+                return open(it, config, address)
+            }
+        }
+
         failure?.let {
             if (it.problem == Problem.WRONG_CREDENTIALS) {
                 return Analysis.NeedsAuth(
@@ -124,8 +137,8 @@ class Analyzer(
         return Analysis.Rejected(classify(probe!!))
     }
 
-    private fun recognized(probe: Probe): ProviderFactory? = registry.factories
-        .filter { it.isDocument }
+    private fun recognized(probe: Probe, guess: Boolean = false): ProviderFactory? = registry.factories
+        .filter { it.isDocument && it.isGuess == guess }
         .firstOrNull { factory -> runCatching { factory.recognizes(probe) }.getOrDefault(false) }
 
     private fun open(factory: ProviderFactory, config: SourceConfig, url: String): Analysis {

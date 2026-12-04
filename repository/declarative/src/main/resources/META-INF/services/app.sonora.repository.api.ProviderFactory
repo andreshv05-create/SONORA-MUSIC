@@ -1,1 +1,2 @@
 app.sonora.repository.declarative.ManifestProvider
+app.sonora.repository.declarative.AutoJsonProvider

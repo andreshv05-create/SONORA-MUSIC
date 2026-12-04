@@ -1,5 +1,6 @@
 package app.sonora.extension
 
+import app.sonora.repository.api.CommercialServices
 import app.sonora.repository.api.Resolver
 import app.sonora.repository.api.SourceException
 import app.sonora.repository.api.UrlPolicy

@@ -31,6 +31,9 @@ DOCUMENTS = {
     "/xspf": ("application/xspf+xml", """<?xml version="1.0"?><playlist version="1" xmlns="http://xspf.org/ns/0/">
 <title>Lista abierta</title><trackList><track><location>/tono.opus</location><title>Xspf opus</title></track></trackList></playlist>"""),
     "/m3u": ("audio/x-mpegurl", "#EXTM3U\n#PLAYLIST:Lista simple\n#EXTINF:60,M3u flac\n/tono.flac\n"),
+    "/raro": ("application/json", json.dumps({"datos": {"lista": [
+        {"trackName": "Deducida flac", "artist": {"name": "Auto"}, "archivo": "/tono.flac"}]}})),
+    "/carpeta": ("text/html", "<!doctype html><html><title>Carpeta</title><a href='/tono.mp3'>Pagina mp3</a></html>"),
     "/mudo": ("audio/x-mpegurl", "#EXTM3U\n#EXTINF:60,No existe\n/no-existe.mp3\n"),
     "/indice": ("application/json", json.dumps({"sonora_repositories": 1, "repositories": [
         {"url": f"{BASE}/rss", "type": "rss", "name": "Del indice"}]})),

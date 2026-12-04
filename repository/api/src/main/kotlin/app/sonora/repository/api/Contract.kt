@@ -78,6 +78,9 @@ interface ProviderFactory {
     /** True si la fuente es un documento que se reconoce por su contenido (no un protocolo de servidor). */
     val isDocument: Boolean get() = false
 
+    /** Deduce la estructura en vez de seguir un formato: solo se prueba si nada más reconoce la dirección. */
+    val isGuess: Boolean get() = false
+
     /** Solo para documentos: reconoce el formato en una respuesta ya descargada. */
     fun recognizes(document: Probe): Boolean = false
 
