@@ -50,5 +50,6 @@ fun SettingsScreen(
         }
         ScanStatus(scan)
         Text(stringResource(R.string.remove_note), color = SonoraColors.TextSecondary)
+        Text("SONORA by Andrés Haro", color = SonoraColors.TextSecondary, style = MaterialTheme.typography.bodySmall)
     }
 }
