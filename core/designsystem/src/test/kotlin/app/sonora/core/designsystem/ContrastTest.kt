@@ -21,6 +21,9 @@ class ContrastTest {
                 assertTrue("$text sobre $background", ratio(text, background) >= 4.5f)
             }
         }
-        assertTrue(ratio(SonoraColors.OnAccent, SonoraColors.Accent) >= 4.5f)
+        for (accent in SonoraAccent.entries) {
+            assertTrue("$accent", ratio(SonoraColors.OnAccent, accent.color) >= 4.5f)
+            assertTrue("$accent", ratio(accent.color, SonoraColors.SurfaceHigh) >= 4.5f)
+        }
     }
 }

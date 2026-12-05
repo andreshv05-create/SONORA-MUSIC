@@ -27,6 +27,8 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 
 data class Playlist(val id: Long, val name: String, val trackIds: List<String>)
 
@@ -107,6 +109,58 @@ class LibraryRepository(context: Context) {
 
     fun removeFromPlaylist(playlistId: Long, trackId: String) {
         scope.launch { dao.removeFromPlaylist(playlistId, trackId) }
+    }
+
+    /** Letra del archivo .lrc que acompaña a la canción; vacía si no hay. */
+    suspend fun lyrics(trackId: String): List<LyricLine> = withContext(Dispatchers.IO) {
+        val track = dao.tracksById(listOf(trackId)).firstOrNull() ?: return@withContext emptyList()
+        readLyrics(appContext, track)?.let(Lrc::parse).orEmpty()
+    }
+
+    /** Guarda favoritos y listas en el archivo elegido. No incluye audio ni contraseñas. */
+    suspend fun exportBackup(target: Uri): Boolean = withContext(Dispatchers.IO) {
+        runCatching {
+            val tracks = dao.tracks().associateBy { it.id }
+            fun refs(ids: List<String>) = ids.mapNotNull { id -> tracks[id]?.let(Backup::ref) }
+            val data = BackupData(
+                refs(favorites.first()),
+                playlists.first().map { it.name to refs(it.trackIds) },
+            )
+            checkNotNull(appContext.contentResolver.openOutputStream(target, "wt")).use {
+                it.write(Backup.encode(data).toByteArray())
+            }
+        }.isSuccess
+    }
+
+    /** Añade lo del respaldo sin borrar nada. Null si el archivo no sirve. */
+    suspend fun importBackup(source: Uri): Restored? = withContext(Dispatchers.IO) {
+        runCatching {
+            val text = checkNotNull(appContext.contentResolver.openInputStream(source)).use { input ->
+                input.reader().readText()
+            }
+            val data = Backup.decode(text)
+            val match = Backup.matcher(dao.tracks())
+            var found = 0
+            var missing = 0
+            fun resolve(songs: List<SongRef>) = songs.mapNotNull { song ->
+                match(song).also { if (it == null) missing++ else found++ }
+            }
+            val now = System.currentTimeMillis()
+            val liked = favorites.first().toSet()
+            resolve(data.favorites).forEachIndexed { position, id ->
+                if (id !in liked) dao.addFavorite(FavoriteEntity(id, now - position))
+            }
+            val existing = playlists.first()
+            for ((name, songs) in data.playlists) {
+                val current = existing.firstOrNull { it.name == name }
+                val id = current?.id ?: dao.createPlaylist(PlaylistEntity(name = name, createdAt = now))
+                var position = dao.lastPosition(id)
+                resolve(songs).distinct().filter { it !in current?.trackIds.orEmpty() }.forEach { track ->
+                    dao.addEntry(PlaylistEntryEntity(playlistId = id, trackId = track, position = ++position))
+                }
+            }
+            Restored(found, missing)
+        }.getOrNull()
     }
 
     fun addFolder(treeUri: Uri) {

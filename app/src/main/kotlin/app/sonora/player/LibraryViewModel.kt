@@ -21,6 +21,8 @@ data class LibraryUiState(
     val folders: List<FolderEntity> = emptyList(),
     val favorites: List<String> = emptyList(),
     val history: List<String> = emptyList(),
+    /** Reproducciones por canción, sobre las últimas 5000. */
+    val plays: Map<String, Int> = emptyMap(),
     val playlists: List<Playlist> = emptyList(),
     val servers: List<RepositoryEntity> = emptyList(),
     val downloaded: Set<String> = emptySet(),
@@ -61,7 +63,10 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
             repository.history,
             repository.playlists,
         ) { index, folders, favorites, history, playlists ->
-            LibraryUiState(false, index, folders, favorites, history.distinct(), playlists)
+            LibraryUiState(
+                false, index, folders, favorites, history.distinct().take(200),
+                history.groupingBy { it }.eachCount(), playlists,
+            )
         },
         servers.repositories,
         servers.downloads,
@@ -84,6 +89,12 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
     fun removeFolder(treeUri: String) = repository.removeFolder(treeUri)
 
     fun rescan() = repository.rescan()
+
+    suspend fun lyrics(trackId: String) = repository.lyrics(trackId)
+
+    suspend fun exportBackup(target: Uri) = repository.exportBackup(target)
+
+    suspend fun importBackup(source: Uri) = repository.importBackup(source)
 
     fun setFavorite(trackId: String, favorite: Boolean) = repository.setFavorite(trackId, favorite)
 

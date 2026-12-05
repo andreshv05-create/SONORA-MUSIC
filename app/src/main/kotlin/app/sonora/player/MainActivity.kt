@@ -11,6 +11,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import app.sonora.core.designsystem.SonoraTheme
+import app.sonora.core.designsystem.SonoraAppearance
 import app.sonora.repository.api.Invite
 
 class MainActivity : ComponentActivity() {
@@ -28,6 +29,7 @@ class MainActivity : ComponentActivity() {
         )
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null) invite = intent.dataString?.let(Invite::parse)
+        SonoraAppearance.load(this)
         setContent {
             SonoraTheme {
                 SonoraApp(invite = invite, onInviteUsed = { invite = null })

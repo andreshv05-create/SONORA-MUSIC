@@ -4,7 +4,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 
-private val SonoraColorScheme = darkColorScheme(
+private fun colorScheme() = darkColorScheme(
     primary = SonoraColors.Accent,
     onPrimary = SonoraColors.OnAccent,
     secondary = SonoraColors.Accent,
@@ -26,7 +26,7 @@ private val SonoraColorScheme = darkColorScheme(
 @Composable
 fun SonoraTheme(content: @Composable () -> Unit) {
     MaterialTheme(
-        colorScheme = SonoraColorScheme,
+        colorScheme = colorScheme(),
         typography = SonoraTypography,
         shapes = SonoraShapes,
         content = content,

@@ -22,4 +22,5 @@ android {
 dependencies {
     api(project(":core:database"))
     testImplementation(libs.junit)
+    testImplementation(libs.json)
 }

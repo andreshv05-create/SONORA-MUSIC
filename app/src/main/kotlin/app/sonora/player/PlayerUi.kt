@@ -41,7 +41,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.sonora.core.designsystem.SonoraAppearance
 import app.sonora.core.designsystem.SonoraColors
+import app.sonora.media.scanner.LyricLine
+import app.sonora.media.scanner.Lrc
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.LaunchedEffect
 import app.sonora.core.designsystem.SonoraSpacing
 import app.sonora.media.playback.PlaybackProblem
 import app.sonora.media.playback.PlayerConnection
@@ -135,14 +140,35 @@ fun PlayerScreen(
     onAddToPlaylist: () -> Unit,
     download: DownloadControl?,
     license: String?,
+    lyrics: suspend (String) -> List<LyricLine>,
     onClose: () -> Unit,
 ) {
     var showQueue by rememberSaveable { mutableStateOf(false) }
+    var showLyrics by rememberSaveable { mutableStateOf(false) }
     val item = state.current
     Column(Modifier.fillMaxSize().padding(horizontal = SonoraSpacing.xl)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             ControlButton(R.drawable.ic_back, R.string.back, onClose)
-            ControlButton(R.drawable.ic_queue, R.string.queue, { showQueue = !showQueue }, active = showQueue)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = {
+                    showLyrics = !showLyrics
+                    showQueue = false
+                }) {
+                    Text(
+                        stringResource(R.string.lyrics),
+                        color = if (showLyrics) SonoraColors.TextPrimary else SonoraColors.TextSecondary,
+                    )
+                }
+                ControlButton(
+                    R.drawable.ic_queue,
+                    R.string.queue,
+                    {
+                        showQueue = !showQueue
+                        showLyrics = false
+                    },
+                    active = showQueue,
+                )
+            }
         }
         if (item == null) {
             MessageCard(stringResource(R.string.nothing_playing))
@@ -168,11 +194,14 @@ fun PlayerScreen(
                     }
                 }
             }
+        } else if (showLyrics) {
+            LyricsView(player, state, lyrics, Modifier.weight(1f))
         } else {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
                 Artwork(
                     item.artPath,
-                    Modifier.weight(1f, fill = false).aspectRatio(1f).align(Alignment.CenterHorizontally),
+                    Modifier.weight(1f, fill = false).aspectRatio(1f).align(Alignment.CenterHorizontally)
+                        .then(if (SonoraAppearance.roundArtwork) Modifier.clip(CircleShape) else Modifier),
                     targetPx = 900,
                 )
             }
@@ -229,6 +258,46 @@ fun PlayerScreen(
                 },
                 player::cycleRepeat,
                 active = state.repeat != Repeat.OFF,
+            )
+        }
+    }
+}
+
+@Composable
+private fun LyricsView(
+    player: PlayerConnection,
+    state: PlayerState,
+    load: suspend (String) -> List<LyricLine>,
+    modifier: Modifier,
+) {
+    val id = state.current?.id ?: return
+    // Null mientras se busca el archivo.
+    val lines by produceState<List<LyricLine>?>(null, id) {
+        value = null
+        value = load(id)
+    }
+    val position by rememberPosition(player, state)
+    val list = rememberLazyListState()
+    val found = lines ?: return Column(modifier) {}
+    val active = Lrc.activeLine(found, position)
+    LaunchedEffect(id, active) {
+        if (active >= 0) list.animateScrollToItem((active - 2).coerceAtLeast(0))
+    }
+    if (found.isEmpty()) {
+        Column(modifier, verticalArrangement = Arrangement.Center) {
+            Text(stringResource(R.string.no_lyrics), color = SonoraColors.TextSecondary)
+        }
+        return
+    }
+    LazyColumn(modifier.fillMaxWidth(), state = list, contentPadding = PaddingValues(vertical = SonoraSpacing.lg)) {
+        itemsIndexed(found) { index, line ->
+            Text(
+                line.text.ifEmpty { "♪" },
+                style = MaterialTheme.typography.titleMedium,
+                color = if (index == active || line.timeMs == null) SonoraColors.TextPrimary else SonoraColors.TextDisabled,
+                modifier = Modifier.fillMaxWidth()
+                    .clickable(enabled = line.timeMs != null) { line.timeMs?.let(player::seekTo) }
+                    .padding(vertical = SonoraSpacing.sm),
             )
         }
     }

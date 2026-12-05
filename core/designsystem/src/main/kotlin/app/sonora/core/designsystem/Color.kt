@@ -11,7 +11,7 @@ object SonoraColors {
     val TextPrimary = Color(0xFFFFFFFF)
     val TextSecondary = Color(0xFFA3A3A3)
     val TextDisabled = Color(0xFF666666)
-    val Accent = Color(0xFFFFFFFF)
+    val Accent: Color get() = SonoraAppearance.accent.color
     val OnAccent = Color(0xFF000000)
     val Error = Color(0xFFFF6B6B)
     val Success = Color(0xFF4ADE80)

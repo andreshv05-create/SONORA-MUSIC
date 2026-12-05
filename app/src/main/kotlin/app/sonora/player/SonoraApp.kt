@@ -135,7 +135,13 @@ fun SonoraApp(
                 )
             }
             composable(Destination.SETTINGS.route) {
-                SettingsScreen(library, scan, addFolder, viewModel::removeFolder, viewModel::rescan)
+                SettingsScreen(
+                    library, scan, addFolder, viewModel::removeFolder, viewModel::rescan,
+                    onEqualizer = { navController.navigate("equalizer") },
+                    onStats = { navController.navigate("stats") },
+                    onExport = viewModel::exportBackup,
+                    onImport = viewModel::importBackup,
+                )
             }
             composable("repository/{id}") { entry ->
                 val id = entry.arguments?.getString("id")?.toLongOrNull() ?: 0L
@@ -178,6 +184,7 @@ fun SonoraApp(
                     onAddToPlaylist = { choosing = true },
                     download = library.track(id)?.let { downloadControl(library, it, viewModel.servers) },
                     license = library.track(id)?.license,
+                    lyrics = viewModel::lyrics,
                 ) { navController.popBackStack() }
                 if (choosing && id != null) {
                     AddToPlaylistDialog(
@@ -230,6 +237,8 @@ fun SonoraApp(
                     )
                 }
             }
+            composable("equalizer") { EqualizerScreen { navController.popBackStack() } }
+            composable("stats") { StatsScreen(library, { navController.popBackStack() }, play) }
             composable("files") { FileReposScreen { navController.popBackStack() } }
             composable("downloads") {
                 DownloadsScreen(library, viewModel.servers) { navController.popBackStack() }

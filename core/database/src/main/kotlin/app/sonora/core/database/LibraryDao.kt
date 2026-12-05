@@ -51,7 +51,7 @@ interface LibraryDao {
     @Insert
     suspend fun addHistory(entry: HistoryEntity)
 
-    @Query("DELETE FROM history WHERE id NOT IN (SELECT id FROM history ORDER BY playedAt DESC LIMIT 200)")
+    @Query("DELETE FROM history WHERE id NOT IN (SELECT id FROM history ORDER BY playedAt DESC LIMIT 5000)")
     suspend fun trimHistory()
 
     @Query("SELECT trackId FROM history ORDER BY playedAt DESC")
