@@ -136,6 +136,29 @@ class FilesTest {
     }
 
     @Test
+    fun aRegistryInsideARepositoryExcludesItsPackages() {
+        val registry = """{"extensions":[
+            {"id":"beatport","category":"download","tags":["beatport","flac"]},
+            {"id":"jiosaavn","description":"Searches and downloads JioSaavn AAC tracks","category":"download"},
+            {"id":"jellyfin","category":"download","description":"Self-hosted server"}]}"""
+        val names = listOf("registry.json", "beatport.sflx", "src/jiosaavn/index.js", "jellyfin.sflx")
+        val list = names.joinToString(",") { """{"path":"$it","type":"blob","sha":"${gitSha(it)}"}""" }
+        val http = client(
+            mapOf(
+                "https://api.github.com/repos/ana/cosas" to ("application/json" to """{"default_branch":"main"}"""),
+                "https://api.github.com/repos/ana/cosas/git/trees/main?recursive=1" to
+                    ("application/json" to """{"tree":[$list]}"""),
+                "https://api.github.com/repos/ana/cosas/git/blobs/${gitSha("registry.json")}" to ("application/json" to registry),
+            ),
+        )
+        val files = RepositoryAnalyzer(http).analyze("https://github.com/ana/cosas", "", false).files
+        assertEquals(
+            listOf(FileStatus.AVAILABLE, FileStatus.EXCLUDED, FileStatus.EXCLUDED, FileStatus.AVAILABLE),
+            files.map { it.status },
+        )
+    }
+
+    @Test
     fun anyDirectFileIsAccepted() {
         val http = client(mapOf("https://ejemplo.org/paquete.apk" to ("application/vnd.android.package-archive" to "PK")))
         val repository = RepositoryAnalyzer(http).analyze("https://ejemplo.org/paquete.apk", "", false)

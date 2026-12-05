@@ -69,6 +69,12 @@ class RepositoryAnalyzer(
         } else {
             first.getJSONArray("tree").objects().forEach(entries::add)
         }
+        // Si el repositorio trae un registro, lo que cada entrada declara vale también para sus archivos.
+        val flagged = entries.filter { it.optString("type") == "blob" && isRegistry(it.getString("path")) }
+            .take(MAX_REGISTRIES).flatMapTo(HashSet()) { entry ->
+                val accept = headers + ("Accept" to "application/vnd.github.raw+json")
+                excludedIds("$base/git/blobs/${entry.getString("sha")}", accept)
+            }
         val files = entries.filter { it.optString("type") == "blob" }.mapNotNull { entry ->
             val path = entry.getString("path")
             if (view == "blob" && path != prefix) return@mapNotNull null
@@ -80,7 +86,7 @@ class RepositoryAnalyzer(
             } else {
                 "$base/git/blobs/$sha"
             }
-            file(path, raw, entry.optLong("size", -1), sha, excluded)
+            file(path, raw, entry.optLong("size", -1), sha, excluded || ContentPolicy.belongsTo(path, flagged))
         }
         return FileRepository(
             id = "", url = url, kind = SourceKind.GITHUB, name = "$owner/$name",
@@ -150,6 +156,11 @@ class RepositoryAnalyzer(
             }
             next = Regex("""<([^>]+)>;\s*rel="next"""").find(link)?.groupValues?.get(1)
                 ?.takeIf { UrlPolicy.sameOrigin(it, origin) }
+        }
+        val flagged = files.filter { isRegistry(it.path) }.take(MAX_REGISTRIES)
+            .flatMapTo(HashSet()) { excludedIds(it.url, headers) }
+        files.replaceAll {
+            if (ContentPolicy.belongsTo(it.path, flagged)) it.copy(status = FileStatus.EXCLUDED) else it
         }
         return FileRepository(
             id = "", url = url, kind = SourceKind.GITLAB, name = info.optString("path_with_namespace", project),
@@ -299,6 +310,28 @@ class RepositoryAnalyzer(
 
     // ---- utilidades ----
 
+    private fun isRegistry(path: String) = path.substringAfterLast('/').equals("registry.json", ignoreCase = true)
+
+    /** Si el registro no se puede leer, falla el análisis: sin él no se sabe qué hay que excluir. */
+    private fun excludedIds(url: String, headers: Map<String, String>): Set<String> {
+        val found = HashSet<String>()
+        fun visit(node: Any?, depth: Int) {
+            if (depth > 4) return
+            if (node is JSONArray) node.objects().forEach { visit(it, depth + 1) }
+            if (node !is JSONObject) return
+            val declared = arrayOf(
+                node.clean("id"), node.clean("name"), node.clean("display_name"), node.clean("description"),
+                node.clean("category"), node.optJSONArray("tags")?.toString().orEmpty(),
+            )
+            if (ContentPolicy.excludes(*declared)) {
+                listOf(node.clean("id"), node.clean("name")).filter { it.length > 2 }.forEach { found += it.lowercase() }
+            }
+            node.keys().forEach { visit(node.opt(it), depth + 1) }
+        }
+        visit(parse(http.bytes(HttpRequest(url, headers = headers)).decodeToString()), 0)
+        return found
+    }
+
     private fun file(path: String, url: String, size: Long, sha: String?, excluded: Boolean): RemoteFile? {
         val clean = SafePath.clean(path) ?: return null
         return RemoteFile(clean, url, size, gitSha = sha, status = if (excluded) FileStatus.EXCLUDED else FileStatus.AVAILABLE)
@@ -346,6 +379,7 @@ class RepositoryAnalyzer(
     companion object {
         const val MAX_FILES = 5_000
         private const val MAX_FOLDERS = 200
+        private const val MAX_REGISTRIES = 5
         private const val MAX_DOCUMENT = 10 * 1024 * 1024
         private const val INCOMPLETE = "El listado está incompleto: el repositorio es demasiado grande"
         private val COMMON = setOf(
