@@ -11,6 +11,9 @@ import java.net.URI
  * salvo que sean del mismo host que el repositorio (protección contra SSRF).
  */
 object UrlPolicy {
+    const val MORNYE_EXTENSION_REGISTRY =
+        "https://raw.githubusercontent.com/mornyeapp/Mornye-Extension/main/registry.json"
+
     /** Dirección base de un servidor: sin consulta ni fragmento, sin barra final. */
     fun server(address: String, allowHttp: Boolean): String {
         val uri = parse(address, allowHttp)
