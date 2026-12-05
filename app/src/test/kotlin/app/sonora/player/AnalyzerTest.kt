@@ -145,6 +145,14 @@ class AnalyzerTest {
         assertEquals(Rejection.UNKNOWN_JSON, rejected(analyze("https://a.test/u", "https://a.test/u" to Page("""{"hola":1}"""))).first)
     }
 
+    @Test
+    fun extensionRegistryIsRejectedWithoutProbingServers() {
+        val url = "https://a.test/registry.json"
+        val registry = """{"version":1,"extensions":[{"id":"x","download_url":"https://a.test/x.sflx"}]}"""
+        assertEquals(Rejection.EXTENSIONS, rejected(analyze(url, url to Page(registry, "text/plain"))).first)
+        assertEquals(listOf(url), requests.map { it.url })
+    }
+
     private val manifest = """{"sonora_manifest":1,"id":"com.ejemplo","name":"Mi API","version":"2.0",
         "catalog":{"url":"api/tracks","items":"data.list","next":"data.next",
           "fields":{"id":"key","title":"name","artist":"by.name","url":"file","sample_rate":"hz","license":"lic","download":"free"}}}"""

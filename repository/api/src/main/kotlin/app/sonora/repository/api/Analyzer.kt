@@ -99,6 +99,8 @@ class Analyzer(
                     return if (UrlPolicy.sameOrigin(address, link)) open(factory, config, link) else Analysis.Moved(link)
                 }
             }
+            // Un registro de extensiones no es música: no hace falta preguntar a ningún servidor.
+            if (classify(found) == Rejection.EXTENSIONS) return Analysis.Rejected(Rejection.EXTENSIONS)
         }
 
         // Protocolos de servidor, en la dirección escrita y en la del servidor al que redirige.

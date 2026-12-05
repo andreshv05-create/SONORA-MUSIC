@@ -149,7 +149,7 @@
     <string name="song_count_more">Songs: more than %1$d</string>
     <string name="rejected_unknown_format">The address answers, but it is not a supported repository format.</string>
     <string name="rejected_web_page">This is a web page, not a repository. Paste the direct link to the catalog, feed, playlist or server (on GitHub, the Raw link).</string>
-    <string name="rejected_extensions">This is a repository of installable extensions (code). SONORA does not download or run code.</string>
+    <string name="rejected_extensions">This is an extension registry, not music. Open it in Sources → Repository files.</string>
     <string name="rejected_unknown_json">It is JSON, but with no known structure. Its owner can publish a SONORA manifest or a JSON Feed.</string>
     <string name="rejected_binary">This is a single file (audio, image or archive), not a catalog.</string>
     <string name="rejected_hls">This is an HLS stream, not a song catalog.</string>

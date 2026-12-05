@@ -149,7 +149,7 @@
     <string name="song_count_more">Canciones: más de %1$d</string>
     <string name="rejected_unknown_format">La dirección responde, pero no es un formato de repositorio compatible.</string>
     <string name="rejected_web_page">Es una página web, no un repositorio. Pega el enlace directo al catálogo, feed, lista o servidor (en GitHub, el enlace «Raw»).</string>
-    <string name="rejected_extensions">Es un repositorio de extensiones instalables (código). SONORA no descarga ni ejecuta código.</string>
+    <string name="rejected_extensions">Es un registro de extensiones, no de música. Ábrelo en Fuentes → Repositorios de archivos.</string>
     <string name="rejected_unknown_json">Es JSON, pero sin una estructura conocida. Su dueño puede publicar un manifiesto SONORA o un JSON Feed.</string>
     <string name="rejected_binary">Es un archivo suelto (audio, imagen o comprimido), no un catálogo.</string>
     <string name="rejected_hls">Es una transmisión HLS, no un catálogo de canciones.</string>
